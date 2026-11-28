@@ -54,7 +54,8 @@ static char g_sps_msg[120];
 static volatile int g_hud = 1;
 static char g_msg[160], g_big[3][64];
 static gcmContextData *g_ctx;
-static u32 *g_fb[2]; static u32 g_fb_off[2]; static int g_fb_cur, g_first_flip = 1;
+#define NFB 3   /* triple búfer: se dibuja en el libre mientras uno se muestra y otro espera el vsync; con 2 un cuadro de ~15 ms que se pasaba del vsync caía a 30 fps y se escribía sobre el que se estaba mostrando */
+static u32 *g_fb[NFB]; static u32 g_fb_off[NFB]; static int g_fb_cur, g_first_flip = 1;
 static int g_dw, g_dh; static u32 g_pitch;
 #ifndef OT_VERSION
 #define OT_VERSION "dev"
@@ -90,7 +91,7 @@ static void flip(void) {
     gcmSetFlip(g_ctx, (u8)g_fb_cur);
     rsxFlushBuffer(g_ctx);
     gcmSetWaitFlip(g_ctx);
-    g_fb_cur ^= 1; g_first_flip = 0;
+    g_fb_cur = (g_fb_cur + 1) % NFB; g_first_flip = 0;
 }
 static int display_init(void) {
     void *host = memalign(1024 * 1024, HOST_SIZE);
@@ -105,7 +106,7 @@ static int display_init(void) {
     if (videoConfigure(0, &vc, NULL, 0) != 0) return -5;
     gcmSetFlipMode(GCM_FLIP_VSYNC);
     g_dw = res.width; g_dh = res.height; g_pitch = (u32)g_dw * 4;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < NFB; i++) {
         g_fb[i] = (u32 *)rsxMemalign(64, (u32)g_dh * g_pitch);
         if (!g_fb[i]) return -6;
         if (rsxAddressToOffset(g_fb[i], &g_fb_off[i]) != 0) return -7;  /* memoria RSX local: rsxAddressToOffset, no gcmAddressToOffset */
@@ -480,6 +481,9 @@ static void audio_thread(void *arg) {
         while (wi != cur) {
             float *dst = (float *)(uintptr_t)g_acfg.audioDataStart + (size_t)2 * AUDIO_BLOCK_SAMPLES * wi;
             uint32_t avail = g_rw - g_rr;
+            /* Ronda 10: tras una pausa del flujo el audio llega en ráfaga; antes se descartaba lo NUEVO y quedaba hasta ~166 ms de audio viejo (desfase con el video
+             * y cortes). Ahora se salta lo VIEJO hasta dejar ~60 ms. Solo este hilo toca g_rr. */
+            if (avail > AUDIO_MAX_LAG) { g_rr += avail - 2880; avail = 2880; g_st.audio_dropped++; }
             if (avail >= AUDIO_BLOCK_SAMPLES) {
                 for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) { uint32_t p = (g_rr + i) % AUDIO_RING; dst[2 * i] = g_ring[2 * p]; dst[2 * i + 1] = g_ring[2 * p + 1]; }
                 __asm__ volatile("lwsync" ::: "memory"); g_rr += AUDIO_BLOCK_SAMPLES;
@@ -520,7 +524,7 @@ void ps3av_push_audio(const uint8_t *d, size_t n, int64_t pts) {
     if (fi.error || !pcm || fi.samples == 0) { g_st.audio_dropped++; return; }
     g_st.audio_frames++; g_last_apts = pts; if (g_last_vpts >= 0) g_st.av_skew_ms = (int)((g_last_vpts - g_last_apts) / 90);
     int ch = fi.channels ? fi.channels : 2; uint32_t frames = (uint32_t)(fi.samples / ch);
-    if ((uint32_t)(g_rw - g_rr) + frames > AUDIO_MAX_LAG) { g_st.audio_dropped++; return; }   /* cola larga: se descarta lo entrante para no acumular latencia */
+    if ((uint32_t)(g_rw - g_rr) + frames > AUDIO_RING - 64) { g_st.audio_dropped++; return; }   /* cola larga: se descarta lo entrante para no acumular latencia */
     for (uint32_t i = 0; i < frames; i++) {
         float l = pcm[i * ch] / 32768.0f, r = ch > 1 ? pcm[i * ch + 1] / 32768.0f : l; uint32_t p = (g_rw + i) % AUDIO_RING;
         g_ring[2 * p] = l; g_ring[2 * p + 1] = r;
