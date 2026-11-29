@@ -205,9 +205,36 @@ static void scale_blit(u32 *fb, const u32 *src, int sw, int sh) {
     }
     int bottom = g_dh - oy - dh; if (bottom > 0) memset(fb + (size_t)(oy + dh) * g_dw, 0, (size_t)bottom * g_pitch);
 }
+/* Escalado por HARDWARE (RSX): la copia/escalado por la PPU costaba 14-16 ms por cuadro (límite ~48-50 fps en 720p -> 1080p y consumía PPU que necesitan el
+ * audio y la red). El RSX lee el ARGB directamente de la memoria principal (mapeada una vez) y escala con filtro bilineal hacia el framebuffer, sin tocar la PPU.
+ * SELECT alterna con el camino por CPU (por si el RSX diera una imagen incorrecta). Solo se usa si el pitch de origen es múltiplo de 64 y el mapeo salió bien. */
+static int g_hw_scale = 1, g_pic_mapped; static u32 g_pic_off[NPIC];
+static int hw_blit(const uint8_t *img, int sw, int sh) {
+    int idx = -1; for (int i = 0; i < NPIC; i++) if (g_pic_buf[i] == img) idx = i;
+    if (idx < 0 || ((sw * 4) & 63) || sw < 16 || sh < 16) return 0;
+    int dw = g_dw, dh = (int)((int64_t)sh * g_dw / sw);
+    if (dh > g_dh) { dh = g_dh; dw = (int)((int64_t)sw * g_dh / sh); }
+    if (dw < 1 || dh < 1) return 0;
+    int ox = (g_dw - dw) / 2, oy = (g_dh - dh) / 2;
+    u32 *fb = g_fb[g_fb_cur];
+    if (oy > 0) { memset(fb, 0, (size_t)oy * g_pitch); int bt = g_dh - oy - dh; if (bt > 0) memset(fb + (size_t)(oy + dh) * g_dw, 0, (size_t)bt * g_pitch); }
+    if (ox > 0) for (int y = oy; y < oy + dh; y++) { memset(fb + (size_t)y * g_dw, 0, (size_t)ox * 4); memset(fb + (size_t)y * g_dw + ox + dw, 0, (size_t)(g_dw - ox - dw) * 4); }
+    gcmTransferScale sc; gcmTransferSurface su; memset(&sc, 0, sizeof sc); memset(&su, 0, sizeof su);
+    sc.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE; sc.format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8; sc.operation = GCM_TRANSFER_OPERATION_SRCCOPY;
+    sc.clipX = 0; sc.clipY = 0; sc.clipW = (u16)g_dw; sc.clipH = (u16)g_dh;
+    sc.outX = (s16)ox; sc.outY = (s16)oy; sc.outW = (u16)dw; sc.outH = (u16)dh;
+    sc.ratioX = rsxGetFixedSint32((float)sw / (float)dw); sc.ratioY = rsxGetFixedSint32((float)sh / (float)dh);
+    sc.inW = (u16)sw; sc.inH = (u16)sh; sc.pitch = (u16)(sw * 4); sc.origin = GCM_TRANSFER_ORIGIN_CORNER; sc.interp = GCM_TRANSFER_INTERPOLATOR_LINEAR;
+    sc.offset = g_pic_off[idx]; sc.inX = 0; sc.inY = 0;
+    su.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8; su.pitch = (u16)g_pitch; su.offset = g_fb_off[g_fb_cur];
+    rsxSetTransferScaleMode(g_ctx, GCM_TRANSFER_MAIN_TO_LOCAL, GCM_TRANSFER_SURFACE);
+    rsxSetTransferScaleSurface(g_ctx, &sc, &su);
+    wait_finish();   /* la PPU duerme mientras el RSX escala; el HUD se dibuja después, encima */
+    return 1;
+}
 static void present_img(const uint8_t *img, int sw, int sh) {
     u32 *fb = g_fb[g_fb_cur];
-    if (img && sw > 0 && sh > 0) scale_blit(fb, (const u32 *)img, sw, sh); else memset(fb, 0, (size_t)g_dh * g_pitch);
+    if (img && sw > 0 && sh > 0) { if (!(g_hw_scale && g_pic_mapped && hw_blit(img, sw, sh))) scale_blit(fb, (const u32 *)img, sw, sh); } else memset(fb, 0, (size_t)g_dh * g_pitch);
     draw_overlay(fb);
     flip();
 }
@@ -558,12 +585,19 @@ int ps3av_poll_buttons(void) {
     if (ioPadGetData(0, &d) != 0 || d.len == 0) return 0;
     if (d.BTN_CROSS) cur |= PS3AV_BTN_CROSS; if (d.BTN_CIRCLE) cur |= PS3AV_BTN_CIRCLE; if (d.BTN_TRIANGLE) cur |= PS3AV_BTN_TRIANGLE;
     if (d.BTN_SQUARE) cur |= PS3AV_BTN_SQUARE; if (d.BTN_START) cur |= PS3AV_BTN_START; if (d.BTN_SELECT) cur |= PS3AV_BTN_SELECT;
-    int edge = cur & ~prev; prev = cur; return edge;                  /* solo flancos de subida */
+    int edge = cur & ~prev; prev = cur;
+    if (edge & PS3AV_BTN_SELECT) { g_hw_scale = !g_hw_scale; logf_("escalado: %s", g_hw_scale ? "RSX (hardware)" : "CPU"); ps3av_message(g_hw_scale ? "Escalado: RSX" : "Escalado: CPU"); }
+    return edge;                  /* solo flancos de subida */
 }
 int ps3av_init(void) {
     int r;
     if ((r = display_init()) != 0) { printf("[opentv] display_init=%d\n", r); return -1; }
-    for (int i = 0; i < NPIC; i++) { g_pic_buf[i] = (uint8_t *)memalign(128, (size_t)MAX_W * MAX_H * 4); if (!g_pic_buf[i]) return -2; }
+    g_pic_mapped = 1;
+    for (int i = 0; i < NPIC; i++) {
+        g_pic_buf[i] = (uint8_t *)memalign(1024 * 1024, 8u << 20); if (!g_pic_buf[i]) return -2;   /* 1 MiB alineado y múltiplo de 1 MiB: requisito de gcmMapMainMemory */
+        if (gcmMapMainMemory(g_pic_buf[i], 8u << 20, &g_pic_off[i]) != 0) g_pic_mapped = 0;
+    }
+    logf_("escalado por RSX (hardware): %s", g_pic_mapped ? "disponible (SELECT alterna con CPU)" : "NO disponible (mapeo fallo): escala la CPU");
     g_st.disp_w = g_dw; g_st.disp_h = g_dh; logf_("pantalla %dx%d; presentacion en hilo propio; %d buffers de imagen", g_dw, g_dh, NPIC);
     for (int i = 0; i < AU_SLOTS; i++) { g_au_buf[i] = (uint8_t *)memalign(128, AU_SLOT_BYTES); if (!g_au_buf[i]) return -3; }
     { int m1 = sysModuleLoad(SYSMODULE_VDEC), m2 = sysModuleLoad(SYSMODULE_VDEC_H264); logf_("sysModuleLoad VDEC=%d VDEC_H264=%d", m1, m2); }
