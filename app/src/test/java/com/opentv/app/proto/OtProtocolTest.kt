@@ -205,12 +205,21 @@ class OtProtocolTest {
         val down = c.onStats(OtStats(100, 5, 0))!!
         assertEquals(2_800_000L, down)
         var ups = 0L
-        repeat(4) { c.onStats(OtStats(100, 5, 0))?.let { ups = it } }
+        repeat(OtBitrateController.COOLDOWN_REPORTS) { c.onStats(OtStats(100, 5, 0))?.let { ups = it } }
         assertEquals(3_360_000L, ups)
         repeat(100) { c.onStats(OtStats(100, 5, 0)) }
         assertTrue(c.currentBps <= 4_000_000L)
         repeat(30) { c.onStats(OtStats(10_000, 5, 0)) } // búfer enorme = congestión
         assertEquals(1_500_000L, c.currentBps) // piso de calidad: max(max/4, min(max, 1,5 Mbit))
+    }
+
+    @Test fun `los cambios de bitrate se espacian`() {
+        val c = OtBitrateController(maxBps = 10_000_000, startBps = 10_000_000)
+        var changes = 0
+        var late = 0L
+        repeat(60) { late += 100; if (c.onStats(OtStats(100, 0, late)) != null) changes++ } // 100 bloques vacíos por informe = atraso suave constante
+        assertTrue("cambios=$changes", changes <= 8)
+        assertTrue(c.currentBps >= 2_500_000L)
     }
 
     @Test fun `una pausa del emisor con muchos bloques de audio vacios no hunde el bitrate`() {

@@ -109,7 +109,7 @@ class PlaybackAudioEncoder(
     private fun loop(rec: AudioRecord, encoder: MediaCodec) {
         val info = MediaCodec.BufferInfo()
         val pcm = ByteArray(FRAME_BYTES)
-        val startUs = System.nanoTime() / 1000 - originUs
+        var startUs = System.nanoTime() / 1000 - originUs
         var samples = 0L
         try {
             while (running) {
@@ -124,6 +124,11 @@ class PlaybackAudioEncoder(
                 if (level > windowPeakDb) windowPeakDb = level
                 if (AudioActivityMeter.isSound(pcm)) lastSoundAtMs = System.currentTimeMillis()
                 if (!everNonZero && AudioActivityMeter.hasAnySignal(pcm)) everNonZero = true
+                // Si el hilo se atrasó y AudioRecord descartó muestras (overrun), el PTS por conteo queda atrás del reloj del video y el desfase A/V crece
+                // (ronda 11: +900 ms). Se reancla al reloj real cuando el atraso pasa de 150 ms; no mueve nada si solo hay una ráfaga de lectura normal.
+                val nowUs = System.nanoTime() / 1000 - originUs
+                val behindUs = nowUs - FRAME_US - (startUs + samples * 1_000_000L / SAMPLE_RATE)
+                if (behindUs > 150_000L) startUs += behindUs - 40_000L
                 val index = encoder.dequeueInputBuffer(20_000L)
                 if (index >= 0) {
                     val input = encoder.getInputBuffer(index)
@@ -156,5 +161,6 @@ class PlaybackAudioEncoder(
         const val CHANNELS = 2
         const val SAMPLES_PER_FRAME = 1024
         const val FRAME_BYTES = SAMPLES_PER_FRAME * CHANNELS * 2
+        private const val FRAME_US = SAMPLES_PER_FRAME * 1_000_000L / SAMPLE_RATE
     }
 }

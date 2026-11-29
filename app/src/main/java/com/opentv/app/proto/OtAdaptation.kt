@@ -18,10 +18,15 @@ class OtBitrateController(
     private var healthyStreak = 0
     private var lastDropped = 0L
     private var lastLate = 0L
+    /** Informes (1 por segundo) desde el último cambio de bitrate. Cada cambio de bitrate puede costar una pausa al codificador de hardware: se espacian. */
+    private var sinceChange = COOLDOWN_REPORTS
 
     companion object {
         /** Bloques de audio vacíos por informe a partir de los cuales se considera atraso real (≈ 200 ms con bloques de 256 muestras a 48 kHz). */
         const val LATE_SOFT_BLOCKS = 40L
+        /** Tras un cambio, mínimo de informes antes de otro cambio suave / de subida (el fuerte espera menos). Ronda 11: pausas de 1-2 s cada ~10 s en la PS3. */
+        const val COOLDOWN_REPORTS = 8
+        const val HARD_COOLDOWN_REPORTS = 3
     }
 
     /** Devuelve el nuevo bitrate si hay que cambiarlo, o `null` si no. */
@@ -34,16 +39,18 @@ class OtBitrateController(
         // el receptor vaya lento. Bajar fuerte por eso (x0,7 en cada pausa, cada ~20 s) hundía el bitrate. Ahora solo baja suave (x0,9) si son muchos.
         val hard = newDrops > 0 || stats.bufferMs > targetBufferMs * 3
         val soft = newLate > LATE_SOFT_BLOCKS
-        if (hard || soft) {
+        sinceChange++
+        if ((hard && sinceChange >= HARD_COOLDOWN_REPORTS) || (!hard && soft && sinceChange >= COOLDOWN_REPORTS)) {
             healthyStreak = 0
             val next = (if (hard) currentBps * 7 / 10 else currentBps * 9 / 10).coerceAtLeast(minBps)
-            return if (next != currentBps) { currentBps = next; next } else null
+            return if (next != currentBps) { currentBps = next; sinceChange = 0; next } else null
         }
+        if (hard || soft) { healthyStreak = 0; return null }
         if (stats.bufferMs <= targetBufferMs) healthyStreak++ else healthyStreak = 0
-        if (healthyStreak >= 4 && currentBps < maxBps) {
+        if (healthyStreak >= 4 && currentBps < maxBps && sinceChange >= COOLDOWN_REPORTS) {
             healthyStreak = 0
             val next = (currentBps * 12 / 10).coerceAtMost(maxBps)
-            if (next != currentBps) { currentBps = next; return next }
+            if (next != currentBps) { currentBps = next; sinceChange = 0; return next }
         }
         return null
     }

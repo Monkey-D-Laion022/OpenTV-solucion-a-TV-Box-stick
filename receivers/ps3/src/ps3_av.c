@@ -43,7 +43,9 @@
 #define MAX_W          1920
 #define MAX_H          1088
 #define AUDIO_RING     (48000 / 2)           /* 0,5 s de fotogramas estéreo */
-#define AUDIO_MAX_LAG  (48000 / 6)           /* por encima de ~166 ms de cola se descarta audio entrante */
+#define AUDIO_MAX_LAG  (48000 / 4)           /* por encima de ~250 ms de cola se salta audio viejo (ver audio_thread) */
+#define AUDIO_PRIME    (48000 / 12)          /* ~80 ms: el audio arranca (y re-arranca tras vaciarse) recién con este colchón: absorbe la llegada en ráfagas del Wi-Fi */
+#define AUDIO_TRIM_TO  (48000 / 10)          /* tras saltar audio viejo se deja ~100 ms */
 
 static ps3av_stats g_st;
 static void (*g_logger)(const char *);
@@ -473,7 +475,7 @@ static sys_ppu_thread_t g_athread; static volatile int g_arun; static u32 g_port
 static audioPortConfig g_acfg;
 
 static void audio_thread(void *arg) {
-    (void)arg; u32 wi = 1;                       /* como samples/audio/audiotest: se escribe por delante de readIndex */
+    (void)arg; u32 wi = 1; int primed = 0;                       /* como samples/audio/audiotest: se escribe por delante de readIndex */
     while (g_arun) {
         sys_event_t ev;
         sysEventQueueReceive(g_aq, &ev, 20 * 1000);          /* el evento solo despierta; tiempo agotado también es válido */
@@ -483,11 +485,13 @@ static void audio_thread(void *arg) {
             uint32_t avail = g_rw - g_rr;
             /* Ronda 10: tras una pausa del flujo el audio llega en ráfaga; antes se descartaba lo NUEVO y quedaba hasta ~166 ms de audio viejo (desfase con el video
              * y cortes). Ahora se salta lo VIEJO hasta dejar ~60 ms. Solo este hilo toca g_rr. */
-            if (avail > AUDIO_MAX_LAG) { g_rr += avail - 2880; avail = 2880; g_st.audio_dropped++; }
-            if (avail >= AUDIO_BLOCK_SAMPLES) {
+            if (avail > AUDIO_MAX_LAG) { g_rr += avail - AUDIO_TRIM_TO; avail = AUDIO_TRIM_TO; g_st.audio_dropped++; }
+            /* Búfer de oscilación: ronda 11 mostró miles de bloques vacíos ("sub") porque el audio llega a ráfagas y se consumía apenas llegaba. */
+            if (!primed && avail >= AUDIO_PRIME) primed = 1;
+            if (primed && avail >= AUDIO_BLOCK_SAMPLES) {
                 for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) { uint32_t p = (g_rr + i) % AUDIO_RING; dst[2 * i] = g_ring[2 * p]; dst[2 * i + 1] = g_ring[2 * p + 1]; }
                 __asm__ volatile("lwsync" ::: "memory"); g_rr += AUDIO_BLOCK_SAMPLES;
-            } else { memset(dst, 0, sizeof(float) * 2 * AUDIO_BLOCK_SAMPLES); if (g_aac_ready && now_us() - g_last_audio_in_us < 300000) g_st.audio_underruns++; }   /* solo si el audio SÍ llega pero tarde: una pausa del emisor no es atraso del receptor */
+            } else { if (primed && avail < AUDIO_BLOCK_SAMPLES) primed = 0; memset(dst, 0, sizeof(float) * 2 * AUDIO_BLOCK_SAMPLES); if (g_aac_ready && now_us() - g_last_audio_in_us < 300000) g_st.audio_underruns++; }   /* solo si el audio SÍ llega pero tarde: una pausa del emisor no es atraso del receptor */
             wi = (wi + 1) % g_acfg.numBlocks;
         }
     }

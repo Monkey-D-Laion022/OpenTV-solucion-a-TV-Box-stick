@@ -75,13 +75,13 @@ static void load_device_id(uint8_t id[8]) {
 }
 typedef struct { char host[64]; int port; char name[48]; int max_fps_1080; int max_kbps; } cfg_t;
 static void read_cfg(cfg_t *c) {
-    memset(c, 0, sizeof *c); c->port = 8080; strcpy(c->name, "PS3"); c->max_fps_1080 = 30; c->max_kbps = 12000;
+    memset(c, 0, sizeof *c); c->port = 8080; strcpy(c->name, "PS3"); c->max_fps_1080 = 0; c->max_kbps = 12000;
     FILE *f = fopen(CFG, "r"); if (!f) return; char l[128];
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0;
         if (!strncmp(l, "host=", 5)) snprintf(c->host, sizeof c->host, "%.63s", l + 5);
         else if (!strncmp(l, "port=", 5)) c->port = atoi(l + 5);
         else if (!strncmp(l, "name=", 5)) snprintf(c->name, sizeof c->name, "%.47s", l + 5);
-        else if (!strncmp(l, "fps1080=", 8)) c->max_fps_1080 = atoi(l + 8);
+        else if (!strncmp(l, "fps1080cap=", 11)) c->max_fps_1080 = atoi(l + 11);   /* nombre nuevo: un fps1080=30 viejo en opentv.cfg ya no limita */
         else if (!strncmp(l, "maxkbps=", 8)) c->max_kbps = atoi(l + 8); }
     fclose(f);
 }
@@ -220,7 +220,7 @@ int main(int argc, char **argv) {
             ot_link_cfg lc; memset(&lc, 0, sizeof lc); memcpy(lc.device_id, id, 8); snprintf(lc.name, sizeof lc.name, "%s", cfg.name);
             lc.pair_mode = g_pair_next; lc.max_bitrate = (uint32_t)cfg.max_kbps * 1000u; lc.target_buffer_ms = 250;
             /* PS3: 1080p a 60 fps NO está demostrado; por defecto se pide 30 fps si la oferta supera 720p (fps1080= en opentv.cfg lo cambia) */
-            lc.max_fps = 0; lc.max_fps_above_720 = (uint8_t)(cfg.max_fps_1080 > 0 ? cfg.max_fps_1080 : 30);
+            lc.max_fps = 0; lc.max_fps_above_720 = (uint8_t)(cfg.max_fps_1080 > 0 ? cfg.max_fps_1080 : 0);   /* 0 = sin tope: ronda 11, el tope de 30 fps sobre 720p era la causa de que 1080p60 saliera a 30 */
             ot_io io = { io_send, io_recv, NULL };
             ot_link_cb cb = { NULL, cb_ts, cb_offer, cb_status, cb_confirm, cb_stats, load_secret, save_secret, cb_now, cb_stop };
             ps3av_reset_stream(); ot_ts_init(&g_ts, on_unit, NULL);

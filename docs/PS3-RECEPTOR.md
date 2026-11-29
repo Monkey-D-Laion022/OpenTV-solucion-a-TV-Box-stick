@@ -11,7 +11,7 @@ Archivos: `receivers/ps3/` (código), `receivers/ps3/build/opentv-ps3.pkg` (inst
 | Programa principal `src/main.c` (escucha 8766, mDNS, emparejamiento con código en pantalla y mando, reconexión, respaldo HTTP) | **Compilado y enlazado. Nunca ejecutado** |
 | PKG `opentv-ps3.pkg` | **Generado y listado** (`pkg -l`: `ICON0.PNG`, `PARAM.SFO`, `USRDIR/EBOOT.BIN`, `opentv.cfg.example`). **No instalado ni probado** en consola |
 
-**Qué NO se pudo verificar y por qué:** no hay PS3 ni emulador utilizable en el entorno de desarrollo. Por eso no está comprobado que arranque, que cellVdec acepte la secuencia usada, que el video se vea, que el audio suene ni la sincronía. **1080p60 en PS3 no está demostrado** (límite del decodificador de la consola y de su red); por defecto la PS3 pide al teléfono 30 fps cuando la oferta supera 720p (`fps1080=` en `opentv.cfg`) y un tope de bitrate (`maxkbps=`, 12000). **720p60 es la referencia a probar primero.**
+**Qué NO se pudo verificar y por qué:** no hay PS3 ni emulador utilizable en el entorno de desarrollo. Por eso no está comprobado que arranque, que cellVdec acepte la secuencia usada, que el video se vea, que el audio suene ni la sincronía. **1080p60 en PS3 no está demostrado** (límite del decodificador de la consola y de su red); por defecto la PS3 pide al teléfono 30 fps cuando la oferta supera 720p (`fps1080cap=` en `opentv.cfg` (desde la ronda 11 por defecto sin tope)) y un tope de bitrate (`maxkbps=`, 12000). **720p60 es la referencia a probar primero.**
 
 ## Requisitos de la consola
 Firmware personalizado (CFW) o PS3HEN activo: el PKG es de tipo «debug/homebrew» y su `EBOOT.BIN` usa un SELF no firmado oficialmente. Una PS3 de fábrica **no** lo instalará.
