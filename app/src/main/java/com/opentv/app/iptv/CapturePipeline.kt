@@ -46,6 +46,8 @@ class CapturePipeline(
     private val onEnded: (StopReason, String) -> Unit = { _, _ -> },
     /** H.264 Baseline aunque el perfil no lo pida (Miracast lo exige: CBP). */
     private val forceBaseline: Boolean = false,
+    /** Intervalo entre fotogramas clave. OpenTV Link va por TCP a un solo receptor (reenvía clave a pedido): un clave por segundo a 1080p60 son ráfagas de cientos de KB cada segundo. */
+    private val iFrameSeconds: Int = 1,
 ) {
     private val appContext = context.applicationContext
     /** Perfil en uso; cambia con [switchPreset]. */
@@ -147,7 +149,7 @@ class CapturePipeline(
         val mp4m = mp4!!
         val profile = if (p.height >= 1080) StreamProfile.AVC_TS else StreamProfile.HD720
         val enc = ScreenEncoder(
-            profile, ts, originUs, fps = p.fps, bitrate = p.bitrateBps, iFrameSeconds = 1, avcLevel = level,
+            profile, ts, originUs, fps = p.fps, bitrate = p.bitrateBps, iFrameSeconds = iFrameSeconds, avcLevel = level,
             width = p.width, height = p.height,
             codecName = EncoderProbe.pick(p.width, p.height, p.fps),
             onConfig = { cfg -> synchronized(mp4m) { mp4m.setConfig(cfg) } },

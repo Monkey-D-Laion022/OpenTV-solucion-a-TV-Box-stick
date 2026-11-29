@@ -17,6 +17,8 @@
 #include <arpa/inet.h>
 #include <sys/process.h>
 #include <sys/systime.h>
+#include <sys/thread.h>
+#include <sys/socket.h>
 #include <lv2/systime.h>
 #include <lv2/system.h>
 #include <ppu-types.h>
@@ -90,12 +92,28 @@ static void read_cfg(cfg_t *c) {
 static char g_crypto[128] = "";
 /* Registro persistente (USRDIR/opentv.log): sirve para saber en qué etapa se corta una prueba aunque la pantalla quede negra. */
 #include <stdarg.h>
+/* Registro asíncrono: antes cada línea abría/cerraba DOS archivos del disco en el mismo hilo que lee la red (un bloqueo del HDD congelaba la recepción).
+ * Ahora trace() solo copia la línea a memoria y un hilo aparte la escribe cada ~500 ms. */
+#define LOGQ 256
+static char g_logq[LOGQ][240]; static volatile uint32_t g_log_w, g_log_r; static volatile int g_log_lock, g_log_run; static sys_ppu_thread_t g_log_thr; static int g_log_thr_ok;
+static void log_lock(void) { while (__sync_lock_test_and_set(&g_log_lock, 1)) usleep(100); }
+static void log_unlock(void) { __sync_lock_release(&g_log_lock); }
+static void log_flush(void) {
+    char tmp[LOGQ][240]; uint32_t n = 0;
+    log_lock(); while (g_log_r != g_log_w && n < LOGQ) { memcpy(tmp[n++], g_logq[g_log_r % LOGQ], 240); g_log_r++; } log_unlock();
+    if (!n) return;
+    const char *paths[2] = { P("opentv.log"), TMPLOG };
+    for (int i = 0; i < 2; i++) { FILE *f = fopen(paths[i], "a"); if (f) { for (uint32_t k = 0; k < n; k++) fputs(tmp[k], f); fclose(f); } }
+}
+static void log_thread(void *arg) { (void)arg; while (g_log_run) { usleep(500000); log_flush(); } log_flush(); sysThreadExit(0); }
 static void trace(const char *fmt, ...) {
     char l[224]; va_list ap; va_start(ap, fmt); vsnprintf(l, sizeof l, fmt, ap); va_end(ap);
     printf("[opentv] %s\n", l);
-    const char *paths[2] = { P("opentv.log"), TMPLOG };
-    for (int i = 0; i < 2; i++) { FILE *f = fopen(paths[i], "a"); if (f) { fprintf(f, "%lld %s\n", (long long)(now_ms64() / 1000), l); fclose(f); } }
+    char q[240]; snprintf(q, sizeof q, "%lld %s\n", (long long)(now_ms64() / 1000), l);
+    log_lock(); memcpy(g_logq[g_log_w % LOGQ], q, 240); g_log_w++; if (g_log_w - g_log_r > LOGQ) g_log_r = g_log_w - LOGQ; log_unlock();
+    if (!g_log_thr_ok) log_flush();   /* antes de arrancar el hilo del registro (o si falló) se escribe en el acto */
 }
+static void log_start(void) { g_log_run = 1; if (sysThreadCreate(&g_log_thr, log_thread, NULL, 1500, 0x8000, THREAD_JOINABLE, (char *)"opentv-log") == 0) g_log_thr_ok = 1; }
 static void log_line(const char *l) { trace("%s", l); }
 static uint32_t g_ts_bytes, g_ts_frames;
 static ot_ts g_ts;
@@ -110,11 +128,45 @@ static int g_sock = -1;
 static void wait_polling(int ms) { for (int t = 0; t < ms; t += 100) { (void)ps3av_poll_buttons(); usleep(100000); } }
 /* El envío espera como máximo 3 s por espacio en el socket: si el teléfono desaparece, un send() sin límite colgaba toda la consola. */
 static int io_send(void *u, const uint8_t *b, size_t n) { (void)u; while (n) { struct pollfd p = { g_sock, POLLOUT, 0 }; if (poll(&p, 1, 3000) <= 0) return -1; ssize_t w = send(g_sock, b, n, 0); if (w <= 0) return -1; b += w; n -= (size_t)w; } return 0; }
+/* Hilo lector: drena el socket SIEMPRE hacia un anillo de 4 MB, aunque el decodificador, el audio o el dibujo se retrasen. Antes un retraso del hilo principal
+ * cerraba la ventana TCP y el teléfono veía pausas de 1-5 s. Telemetría: hueco máximo entre lecturas del socket y ocupación máxima del anillo. */
+#define RX_RING (4u << 20)
+static uint8_t *g_rx; static volatile uint32_t g_rx_w, g_rx_r; static volatile int g_rx_run, g_rx_eof; static sys_ppu_thread_t g_rx_thr; static int g_rx_thr_ok;
+static volatile uint32_t g_rx_gap_max, g_rx_fill_max, g_rx_full_ms;
+static void rx_thread(void *arg) {
+    (void)arg; static uint8_t tmp[32768]; int64_t last = now_ms64();
+    while (g_rx_run) {
+        uint32_t used = g_rx_w - g_rx_r;
+        if (RX_RING - used < sizeof tmp) { usleep(2000); g_rx_full_ms += 2; continue; }   /* anillo lleno: ahí sí hay contrapresión (el consumidor va lento) */
+        struct pollfd p = { g_sock, POLLIN, 0 }; int r = poll(&p, 1, 100);
+        if (r == 0) continue; if (r < 0) { g_rx_eof = 1; break; }
+        ssize_t k = recv(g_sock, tmp, sizeof tmp, 0); if (k <= 0) { g_rx_eof = 1; break; }
+        int64_t t = now_ms64(); if ((uint32_t)(t - last) > g_rx_gap_max) g_rx_gap_max = (uint32_t)(t - last); last = t;
+        uint32_t w = g_rx_w; for (ssize_t i = 0; i < k; i++) g_rx[(w + (uint32_t)i) % RX_RING] = tmp[i];
+        __asm__ volatile("lwsync" ::: "memory"); g_rx_w = w + (uint32_t)k;
+        uint32_t fill = g_rx_w - g_rx_r; if (fill > g_rx_fill_max) g_rx_fill_max = fill;
+    }
+    g_rx_eof = 1; sysThreadExit(0);
+}
+static void rx_start(void) {
+    int sz = 512 * 1024; setsockopt(g_sock, SOL_SOCKET, SO_RCVBUF, &sz, sizeof sz);
+    if (!g_rx) g_rx = (uint8_t *)malloc(RX_RING);
+    g_rx_w = g_rx_r = 0; g_rx_eof = 0; g_rx_gap_max = g_rx_fill_max = g_rx_full_ms = 0; g_rx_thr_ok = 0;
+    if (!g_rx) { g_rx_eof = 1; return; }
+    g_rx_run = 1; if (sysThreadCreate(&g_rx_thr, rx_thread, NULL, 900, 0x10000, THREAD_JOINABLE, (char *)"opentv-rx") == 0) g_rx_thr_ok = 1; else g_rx_eof = 1;
+}
+static void rx_stop(void) { g_rx_run = 0; if (g_rx_thr_ok) { u64 ret; sysThreadJoin(g_rx_thr, &ret); g_rx_thr_ok = 0; } }
 static int io_recv(void *u, uint8_t *b, size_t n, int to) {
-    (void)u; size_t got = 0;
-    while (got < n) { struct pollfd p = { g_sock, POLLIN, 0 }; int r = poll(&p, 1, got ? 8000 : to); if (r == 0) return got ? -1 : 1; if (r < 0) return -1;
-        ssize_t k = recv(g_sock, b + got, n - got, 0); if (k <= 0) return -1; got += (size_t)k; }
-    return 0;
+    (void)u; int64_t start = now_ms64();
+    for (;;) {
+        uint32_t avail = g_rx_w - g_rx_r;
+        if (avail >= n) { uint32_t r0 = g_rx_r; for (size_t i = 0; i < n; i++) b[i] = g_rx[(r0 + (uint32_t)i) % RX_RING]; __asm__ volatile("lwsync" ::: "memory"); g_rx_r = r0 + (uint32_t)n; return 0; }
+        if (g_rx_eof) return -1;
+        int64_t el = now_ms64() - start;
+        if (avail == 0 && to >= 0 && el >= to) return 1;
+        if (avail > 0 && el >= 8000) return -1;
+        usleep(500);
+    }
 }
 static void cb_ts(void *u, const uint8_t *d, size_t n, int key) { (void)u; (void)key; g_ts_bytes += (uint32_t)n; if (++g_ts_frames == 1) trace("llego el primer bloque de transporte TS (%u bytes)", (unsigned)n); feed_ts(d, n); }
 static void cb_offer(void *u, const ot_offer *o) { (void)u; trace("OFFER %ux%u %ufps %ukbps: se acepta", o->w, o->h, o->fps, o->bitrate / 1000); char m[96]; snprintf(m, sizeof m, "Recibiendo %ux%u a %u fps (%u kbps)", o->w, o->h, o->fps, o->bitrate / 1000); ps3av_message(m); ps3av_text(0, ""); ps3av_text(1, ""); ps3av_text(2, ""); }
@@ -129,6 +181,7 @@ static void cb_stats(void *u, ot_link_stats *s) {
     (void)u; ps3av_stats a; ps3av_get_stats(&a);
     static int n; if (++n % 3 == 1) trace("ts=%u KB videoIn=%u imagenes=%u mostradas=%u errDec=%u audio=%u sub=%u skew=%dms %dx%d", (unsigned)(g_ts_bytes / 1024), a.video_in, a.pics_out, a.pics_shown, a.decode_errors, a.audio_frames, a.audio_underruns, (int)a.av_skew_ms, (int)a.width, (int)a.height);
     if (n % 3 == 1) trace("presentacion: pantalla %dx%d  %u.%u fps mostrados  presentar %u us  saltadas %u  pausas>1s %u (max %u ms)", (int)a.disp_w, (int)a.disp_h, a.shown_fps_x10 / 10, a.shown_fps_x10 % 10, a.present_us, a.pics_skipped, a.gap_count, a.gap_ms_max);
+    if (n % 3 == 1) { trace("red: hueco max entre lecturas del socket %u ms · anillo max %u KB (ahora %u KB) · anillo lleno %u ms", g_rx_gap_max, g_rx_fill_max / 1024, (g_rx_w - g_rx_r) / 1024, g_rx_full_ms); g_rx_gap_max = 0; g_rx_fill_max = 0; }
     if (n % 3 == 1) trace("decodificador: AUenv=%u AUDONE=%u PICOUT=%u errCb=%u(cod %d) rc=%d reinicios=%u descBusy=%u descSinClave=%u SPS=%d/%d %dx%d veredicto=%d flipTO=%u bloqueado=%u", a.au_submitted, a.cb_audone, a.cb_picout, a.cb_error, (int)a.last_cb_error, (int)a.last_decode_rc, a.vdec_resets, a.video_dropped_busy, a.video_dropped_nokey, (int)a.sps_profile, (int)a.sps_level, (int)a.sps_w, (int)a.sps_h, (int)a.sps_verdict, a.flip_timeouts, a.vdec_wedged);
     int lag = a.decode_ms_last < 0 ? 0 : a.decode_ms_last; s->buffer_ms = (uint16_t)(lag > 65000 ? 65000 : lag);
     s->dropped = a.video_dropped_busy + a.video_dropped_nokey + a.decode_errors; s->late = a.audio_underruns;
@@ -190,6 +243,7 @@ int main(int argc, char **argv) {
     ps3av_set_logger(log_line);
     trace("OpenTV Receptor PS3 v%s (compilado %s %s)", OT_VERSION, __DATE__, __TIME__);
     trace("carpeta de datos: %s (argv[0]=%s) · el registro se copia también a %s", g_dir, (argc > 0 && argv && argv[0]) ? argv[0] : "?", TMPLOG);
+    log_start();
     if (ps3av_init() != 0) { printf("[opentv] no se pudo iniciar video/audio\n"); return 1; }
     cfg_t cfg; read_cfg(&cfg); net_info();
     { char why[96]; int st = ot_selftest(why, sizeof why); snprintf(g_crypto, sizeof g_crypto, st ? "CRIPTO FALLA: %s" : "Cripto OK", why);
@@ -224,7 +278,10 @@ int main(int argc, char **argv) {
             ot_io io = { io_send, io_recv, NULL };
             ot_link_cb cb = { NULL, cb_ts, cb_offer, cb_status, cb_confirm, cb_stats, load_secret, save_secret, cb_now, cb_stop };
             ps3av_reset_stream(); ot_ts_init(&g_ts, on_unit, NULL);
+            rx_start();
             int rc = ot_link_run(&lc, &io, &cb);
+            rx_stop();
+            log_flush();
             trace("sesion terminada rc=%d etapa='%s' mbedtls=%d ts=%u KB", rc, ot_link_last_stage(), ot_link_last_mbedtls(), (unsigned)(g_ts_bytes / 1024));
             ot_ts_free(&g_ts); close(g_sock); g_sock = -1;
             /* El modo EMPAREJAR solo se apaga si el emparejamiento realmente se guardó. Antes se apagaba tras CUALQUIER intento: un fallo dejaba la PS3 en

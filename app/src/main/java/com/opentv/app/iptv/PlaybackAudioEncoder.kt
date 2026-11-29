@@ -69,7 +69,7 @@ class PlaybackAudioEncoder(
         val rec = AudioRecord.Builder()
             .setAudioPlaybackCaptureConfig(config)
             .setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(minBuffer, FRAME_BYTES * 8))
+            .setBufferSizeInBytes(maxOf(minBuffer, FRAME_BYTES * 24))   // ~0,5 s: aguanta atrasos del hilo sin que AudioRecord descarte muestras (ronda 12: audio a ~42 de 47 cuadros/s)
             .build()
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
@@ -93,7 +93,7 @@ class PlaybackAudioEncoder(
         record = rec
         codec = encoder
         running = true
-        thread = Thread({ loop(rec, encoder) }, "opentv-playback-audio").apply { isDaemon = true; start() }
+        thread = Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO); loop(rec, encoder) }, "opentv-playback-audio").apply { isDaemon = true; start() }
     }
 
     fun stop() {

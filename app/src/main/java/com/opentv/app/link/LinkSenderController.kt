@@ -125,7 +125,7 @@ class LinkSenderController private constructor(context: Context) {
                     if (!a.queue.offer(chunk, keyStart)) pipeline?.requestKeyFrame()
                 }
             }
-            pipe = CapturePipeline(app, request, preset, captureAudio, sink, onProjectionStopped = { stop() })
+            pipe = CapturePipeline(app, request, preset, captureAudio, sink, onProjectionStopped = { stop() }, iFrameSeconds = 3)
             pipe.start()
             pipeline = pipe
             running = true
