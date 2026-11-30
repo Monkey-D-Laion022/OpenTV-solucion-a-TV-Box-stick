@@ -86,3 +86,42 @@ data class OtAcceptCaps(val bitrateBps: Long, val fps: Int) {
         )
     }
 }
+
+/**
+ * Control de congestión DEL EMISOR (ronda 15). La telemetría real de la PS3 mostró que el teléfono codifica 60 fps sin atraso, pero el enlace Wi‑Fi solo
+ * sostenía ~3–5 Mbit/s mientras el codificador pedía 10 Mbit/s: la cola de envío llegaba a 2–4 MB (segundos de retraso), las escrituras al socket tardaban
+ * hasta 1,7 s y cada descarte pedía un fotograma clave (hasta 40 Mbit/s de ráfaga). El receptor no puede ver esa cola, así que el emisor la mide:
+ * si la cola crece o el socket se frena, baja el tope de bitrate a ~85 % de lo que el enlace realmente entrega; si está sano varios segundos, sube de a poco.
+ * El bitrate efectivo es el MENOR entre este tope y el del [OtBitrateController].
+ */
+class OtCongestion(private val maxBps: Long, private val minBps: Long = 800_000L) {
+    var capBps: Long = maxBps; private set
+    private var deliveredAvg = 0.0
+    private var calm = 0
+    private var holdDown = 0
+
+    /** Una vez por segundo. [deliveredBps]: bits/s realmente escritos al socket; [queuedBytes]: cola de envío; [sendMaxMs]: escritura más lenta del segundo. */
+    fun onSecond(deliveredBps: Long, queuedBytes: Int, sendMaxMs: Long): Long? {
+        val before = capBps
+        val congested = queuedBytes > QUEUE_HIGH || sendMaxMs > SEND_SLOW_MS
+        if (deliveredBps > 0 && (congested || queuedBytes > QUEUE_LOW)) deliveredAvg = if (deliveredAvg == 0.0) deliveredBps.toDouble() else deliveredAvg * 0.6 + deliveredBps * 0.4
+        if (holdDown > 0) holdDown--
+        if (congested) {
+            calm = 0
+            val target = if (deliveredAvg > 0) (deliveredAvg * 0.85).toLong() else (capBps * 0.8).toLong()
+            capBps = minOf(capBps, maxOf(minBps, target)).coerceAtLeast(minBps)
+            if (capBps < before) holdDown = 4
+        } else if (queuedBytes < QUEUE_LOW && sendMaxMs < 100) {
+            if (++calm >= 4 && holdDown == 0) { capBps = minOf(maxBps, capBps + capBps / 10 + 100_000); calm = 0; deliveredAvg = 0.0 }
+        } else calm = 0
+        return if (capBps != before) capBps else null
+    }
+
+    companion object { const val QUEUE_HIGH = 256 * 1024; const val QUEUE_LOW = 96 * 1024; const val SEND_SLOW_MS = 300L }
+}
+
+/** Limita las peticiones de fotograma clave (un descarte por segundo ya no genera cientos de peticiones). */
+class OtKeyFrameLimiter(private val minGapMs: Long = 2_000L) {
+    private var last = Long.MIN_VALUE / 2
+    fun allow(nowMs: Long): Boolean { if (nowMs - last < minGapMs) return false; last = nowMs; return true }
+}

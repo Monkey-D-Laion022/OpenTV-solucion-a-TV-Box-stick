@@ -98,12 +98,18 @@ static void wait_rsx_idle(void) {
     rsxSetWaitLabel(g_ctx, GCM_LABEL_INDEX, g_label);
     g_label++; wait_finish();
 }
+#define STAGE(n) do { g_st.pstage = (n); g_st.pstage_us = (uint32_t)now_us(); } while (0)
 static void flip(void) {
+    STAGE(13);
     if (!g_first_flip) { int64_t t0 = now_us(); int to = 0; while (gcmGetFlipStatus() != 0) { if (now_us() - t0 > 100000) { to = 1; break; } usleep(100); } if (to) g_st.flip_timeouts++; }   /* tope REAL de 100 ms por cuadro */
+    STAGE(14);
     gcmResetFlipStatus();
     gcmSetFlip(g_ctx, (u8)g_fb_cur);
+    STAGE(15);
     rsxFlushBuffer(g_ctx);
-    gcmSetWaitFlip(g_ctx);
+    /* Ronda 15: se quitó gcmSetWaitFlip. En la ronda 14/15 el presentador quedó hasta 77 s dentro de present_img sin que venciera ningún tope (rsxTO=0 flipTO=0):
+     * la GPU se queda esperando el flip y el búfer de comandos se llena, y rsxFlushBuffer/gcmSetFlip bloquean para siempre. La espera ya se hace por CPU con tope
+     * (gcmGetFlipStatus arriba) y con 3 framebuffers no se escribe nunca sobre el que se está mostrando. */
     g_fb_cur = (g_fb_cur + 1) % NFB; g_first_flip = 0;
 }
 static int display_init(void) {
@@ -247,12 +253,13 @@ static int hw_blit(const uint8_t *img, int sw, int sh) {
 }
 static void present_img(const uint8_t *img, int sw, int sh) {
     u32 *fb = g_fb[g_fb_cur];
-    if (img && sw > 0 && sh > 0) { if (!(g_hw_scale && g_pic_mapped && hw_blit(img, sw, sh))) scale_blit(fb, (const u32 *)img, sw, sh); } else memset(fb, 0, (size_t)g_dh * g_pitch);
+    STAGE(11);
+    if (img && sw > 0 && sh > 0) { if (!(g_hw_scale && g_pic_mapped && hw_blit(img, sw, sh))) { STAGE(12); scale_blit(fb, (const u32 *)img, sw, sh); } } else memset(fb, 0, (size_t)g_dh * g_pitch);
+    STAGE(16);
     draw_overlay(fb);
     flip();
 }
 static int64_t g_fps_t0; static int g_fps_n;
-#define STAGE(n) do { g_st.pstage = (n); g_st.pstage_us = (uint32_t)now_us(); } while (0)
 static void present_thread(void *arg) {
     (void)arg;
     while (g_prun) {
@@ -598,7 +605,7 @@ void ps3av_text(int row, const char *t) { if (row < 0 || row > 2) return; snprin
 void ps3av_hud(int on) { g_hud = on; }
 void ps3av_get_stats(ps3av_stats *o) { *o = g_st; }
 void ps3av_reset_stream(void) {
-    vdec_close(); g_have_key = 0; g_last_vpts = g_last_apts = -1; q_lock(); g_qn = 0; g_busy_idx = -1; q_unlock(); g_redraw = 1; g_last_in_us = 0; g_st.width = g_st.height = 0; g_st.sps_profile = 0; g_sps_msg[0] = 0; g_last_progress_us = 0; aac_reset();
+    vdec_close(); g_have_key = 0; g_last_vpts = g_last_apts = -1; q_lock(); g_qn = 0; g_busy_idx = -1; q_unlock(); g_hw_scale = g_pic_mapped; g_redraw = 1; g_last_in_us = 0; g_st.width = g_st.height = 0; g_st.sps_profile = 0; g_sps_msg[0] = 0; g_last_progress_us = 0; aac_reset();
     if (vdec_open() != 0) ps3av_message("No se pudo reiniciar el decodificador de video");
 }
 /* Botón PS → «Salir del juego»: el sistema solo avisa por este callback (SYSUTIL_EXIT_GAME); la app NO puede interceptar ni reasignar el botón PS.

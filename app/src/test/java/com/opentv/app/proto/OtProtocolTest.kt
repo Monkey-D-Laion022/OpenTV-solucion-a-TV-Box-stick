@@ -243,3 +243,24 @@ class OtProtocolTest {
         assertTrue(g.allow(100, true)); assertFalse(g.isSkipping)
     }
 }
+
+class OtCongestionTest {
+    @org.junit.Test fun `baja al 85 por ciento de lo entregado cuando la cola crece y sube despacio cuando se calma`() {
+        val c = OtCongestion(10_000_000L)
+        check(c.onSecond(4_000_000L, 2_000_000, 800) == 3_400_000L)
+        check(c.capBps == 3_400_000L)
+        repeat(3) { check(c.onSecond(3_400_000L, 0, 5) == null) }
+        var subio = false
+        repeat(6) { if (c.onSecond(3_400_000L, 0, 5) != null) subio = true }
+        check(subio && c.capBps > 3_400_000L && c.capBps < 5_000_000L)
+    }
+    @org.junit.Test fun `nunca baja del piso`() {
+        val c = OtCongestion(10_000_000L, 800_000L)
+        repeat(10) { c.onSecond(100_000L, 3_000_000, 1500) }
+        check(c.capBps == 800_000L)
+    }
+    @org.junit.Test fun `las peticiones de clave se espacian`() {
+        val l = OtKeyFrameLimiter(2000)
+        check(l.allow(10_000)); check(!l.allow(10_500)); check(!l.allow(11_900)); check(l.allow(12_100))
+    }
+}
