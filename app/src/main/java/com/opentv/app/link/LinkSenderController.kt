@@ -368,7 +368,7 @@ class LinkSenderController private constructor(context: Context) {
 
     private var lastLate = 0L; private var lastEncTotal = 0L
     /** Diagnóstico del teléfono hacia el registro de la PS3 (línea «TEL:»): cola de envío, escrituras lentas del socket, huecos, atraso de captura, temperatura. */
-    private fun sendDiag(a: Active, pipe: CapturePipeline, enc: Int, renFps: Int?, kbps: Int, audio: String) {
+    private fun sendDiag(a: Active, pipe: CapturePipeline, enc: Double, renFps: Double?, kbps: Int, audio: String) {
         val s = a.session ?: return
         val late = pipe.lateTicks; val dLate = late - lastLate; lastLate = late
         val sendMax = a.sendMaxMs.getAndSet(0); val slow = a.sendSlow.getAndSet(0); val idle = a.idleMaxMs.getAndSet(0); val sb = a.sendBytes.getAndSet(0)
@@ -377,7 +377,7 @@ class LinkSenderController private constructor(context: Context) {
         }.getOrDefault(-1) else -1
         val batt = runCatching { app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
         val tempC = (batt?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10.0
-        val text = "enc=$enc ren=${renFps ?: -1} kbps=$kbps env=${sb * 8 / 1000}kb cola=${a.queue.queuedKb()}KB drop=${a.queue.dropped} sendMax=${sendMax}ms lentas=$slow hueco=${idle}ms " +
+        val text = "enc=${"%.0f".format(enc)} ren=${renFps?.let { "%.0f".format(it) } ?: "-"} kbps=$kbps env=${sb * 8 / 1000}kb cola=${a.queue.queuedKb()}KB drop=${a.queue.dropped} sendMax=${sendMax}ms lentas=$slow hueco=${idle}ms " +
             "tarde=$dLate backlog=${pipe.backlog} audio=$audio term=$therm bat=${"%.1f".format(tempC)}C"
         runCatching { s.send(OtWire.Type.DIAG, 0, text.toByteArray(Charsets.US_ASCII)) }
     }
