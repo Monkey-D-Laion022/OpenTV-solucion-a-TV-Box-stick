@@ -177,11 +177,13 @@ static int cb_confirm(void *u, const char *sas, const char *peer) {
     for (int i = 0; i < 1200; i++) { int b = ps3av_poll_buttons(); if (b & PS3AV_BTN_CROSS) return 1; if (b & PS3AV_BTN_CIRCLE) return 0; usleep(100000); }   /* 2 min */
     return 0;
 }
+static void cb_diag(void *u, const uint8_t *t, size_t n) { (void)u; char b[400]; if (n >= sizeof b) n = sizeof b - 1; memcpy(b, t, n); b[n] = 0; for (size_t i = 0; i < n; i++) if (b[i] < 32 || b[i] > 126) b[i] = ' '; trace("TEL: %s", b); }
 static void cb_stats(void *u, ot_link_stats *s) {
     (void)u; ps3av_stats a; ps3av_get_stats(&a);
     static int n; if (++n % 3 == 1) trace("ts=%u KB videoIn=%u imagenes=%u mostradas=%u errDec=%u audio=%u sub=%u skew=%dms %dx%d", (unsigned)(g_ts_bytes / 1024), a.video_in, a.pics_out, a.pics_shown, a.decode_errors, a.audio_frames, a.audio_underruns, (int)a.av_skew_ms, (int)a.width, (int)a.height);
     if (n % 3 == 1) trace("presentacion: pantalla %dx%d  %u.%u fps mostrados  presentar %u us  saltadas %u  pausas>1s %u (max %u ms)", (int)a.disp_w, (int)a.disp_h, a.shown_fps_x10 / 10, a.shown_fps_x10 % 10, a.present_us, a.pics_skipped, a.gap_count, a.gap_ms_max);
     if (n % 3 == 1) { trace("red: hueco max entre lecturas del socket %u ms · anillo max %u KB (ahora %u KB) · anillo lleno %u ms", g_rx_gap_max, g_rx_fill_max / 1024, (g_rx_w - g_rx_r) / 1024, g_rx_full_ms); g_rx_gap_max = 0; g_rx_fill_max = 0; }
+    if (n % 3 == 1) trace("presentador: etapa=%u (hace %d ms) cola=%u rsxTO=%u flipTO=%u", a.pstage, (int)(((uint32_t)sysGetSystemTime() - a.pstage_us) / 1000), a.queue_depth, a.rsx_timeouts, a.flip_timeouts);
     if (n % 3 == 1) trace("decodificador: AUenv=%u AUDONE=%u PICOUT=%u errCb=%u(cod %d) rc=%d reinicios=%u descBusy=%u descSinClave=%u SPS=%d/%d %dx%d veredicto=%d flipTO=%u bloqueado=%u", a.au_submitted, a.cb_audone, a.cb_picout, a.cb_error, (int)a.last_cb_error, (int)a.last_decode_rc, a.vdec_resets, a.video_dropped_busy, a.video_dropped_nokey, (int)a.sps_profile, (int)a.sps_level, (int)a.sps_w, (int)a.sps_h, (int)a.sps_verdict, a.flip_timeouts, a.vdec_wedged);
     int lag = a.decode_ms_last < 0 ? 0 : a.decode_ms_last; s->buffer_ms = (uint16_t)(lag > 65000 ? 65000 : lag);
     s->dropped = a.video_dropped_busy + a.video_dropped_nokey + a.decode_errors; s->late = a.audio_underruns;
@@ -276,7 +278,7 @@ int main(int argc, char **argv) {
             /* PS3: 1080p a 60 fps NO está demostrado; por defecto se pide 30 fps si la oferta supera 720p (fps1080= en opentv.cfg lo cambia) */
             lc.max_fps = 0; lc.max_fps_above_720 = (uint8_t)(cfg.max_fps_1080 > 0 ? cfg.max_fps_1080 : 0);   /* 0 = sin tope: ronda 11, el tope de 30 fps sobre 720p era la causa de que 1080p60 saliera a 30 */
             ot_io io = { io_send, io_recv, NULL };
-            ot_link_cb cb = { NULL, cb_ts, cb_offer, cb_status, cb_confirm, cb_stats, load_secret, save_secret, cb_now, cb_stop };
+            ot_link_cb cb = { NULL, cb_ts, cb_offer, cb_status, cb_confirm, cb_stats, load_secret, save_secret, cb_now, cb_stop, cb_diag };
             ps3av_reset_stream(); ot_ts_init(&g_ts, on_unit, NULL);
             rx_start();
             int rc = ot_link_run(&lc, &io, &cb);

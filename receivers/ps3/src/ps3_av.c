@@ -62,11 +62,16 @@ static int g_dw, g_dh; static u32 g_pitch;
 #ifndef OT_VERSION
 #define OT_VERSION "dev"
 #endif
-#define NPIC 3
+#define NPIC 6
+#define QMAX 3
 static uint8_t *g_pic_buf[NPIC];              /* salida ARGB32 del decodificador: 3 buffers (uno se escribe, uno espera, uno lo está leyendo el hilo de presentación) */
 static int g_buf_w[NPIC], g_buf_h[NPIC];
-static volatile int g_pub_idx = -1, g_busy_idx = -1;   /* última imagen publicada / la que el presentador está leyendo */
-static volatile uint32_t g_pub_seq, g_shown_seq;
+static volatile int g_busy_idx = -1;   /* última imagen presentada (la que el RSX lee / la que se repinta con el HUD) */
+/* Cola de presentación (FIFO): antes había un solo "buzón" (se mostraba la última y se perdían las demás); con ráfagas del Wi‑Fi o del teléfono y la pantalla a 60 Hz
+ * eso tiraba hasta 1 de cada 4 imágenes aunque el flujo llegara a 60 fps. Ahora las imágenes se muestran EN ORDEN, una por vsync, con 1–2 cuadros de colchón. */
+static int g_q[QMAX + 1]; static int64_t g_qus[QMAX + 1]; static volatile int g_qn; static volatile int g_qlock;
+static void q_lock(void) { while (__sync_lock_test_and_set(&g_qlock, 1)) usleep(100); }
+static void q_unlock(void) { __sync_lock_release(&g_qlock); }
 static volatile int g_redraw, g_prun;
 static sys_ppu_thread_t g_pthread; static int g_pthread_ok;
 static volatile int64_t g_last_audio_in_us;
@@ -75,20 +80,26 @@ static int64_t g_last_in_us;
 static u32 g_label = 1;
 
 /* ───────── pantalla ───────── */
-static void wait_finish(void) {
+static int64_t now_us(void);
+static int g_rsx_to_run;
+/* Espera acotada EN TIEMPO REAL. Antes eran 33000 vueltas de usleep(30), pero usleep en la PS3 duerme ~1 ms como mínimo: la "espera de 1 s" podía durar ~30 s y
+ * coincide con el congelamiento de la ronda 14 (mostradas clavadas ~30 s). Devuelve 1 si el RSX terminó. */
+static int wait_finish_ms(int ms) {
     rsxSetWriteBackendLabel(g_ctx, GCM_LABEL_INDEX, g_label);
     rsxFlushBuffer(g_ctx);
-    /* Espera acotada (1 s): si la GPU no responde, el hilo principal NO puede quedarse aquí para siempre (START y PS dejarían de funcionar). */
-    for (int i = 0; i < 33000 && *(vu32 *)gcmGetLabelAddress(GCM_LABEL_INDEX) != g_label; i++) usleep(30);
+    int64_t t0 = now_us(); int ok = 0;
+    while (1) { if (*(vu32 *)gcmGetLabelAddress(GCM_LABEL_INDEX) == g_label) { ok = 1; break; } if (now_us() - t0 > (int64_t)ms * 1000) break; usleep(50); }
     g_label++;
+    return ok;
 }
+static void wait_finish(void) { wait_finish_ms(1000); }
 static void wait_rsx_idle(void) {
     rsxSetWriteBackendLabel(g_ctx, GCM_LABEL_INDEX, g_label);
     rsxSetWaitLabel(g_ctx, GCM_LABEL_INDEX, g_label);
     g_label++; wait_finish();
 }
 static void flip(void) {
-    if (!g_first_flip) { int i = 0; while (gcmGetFlipStatus() != 0 && i < 500) { usleep(200); i++; } if (i >= 500) g_st.flip_timeouts++; }   /* tope de 100 ms por cuadro */
+    if (!g_first_flip) { int64_t t0 = now_us(); int to = 0; while (gcmGetFlipStatus() != 0) { if (now_us() - t0 > 100000) { to = 1; break; } usleep(100); } if (to) g_st.flip_timeouts++; }   /* tope REAL de 100 ms por cuadro */
     gcmResetFlipStatus();
     gcmSetFlip(g_ctx, (u8)g_fb_cur);
     rsxFlushBuffer(g_ctx);
@@ -229,7 +240,9 @@ static int hw_blit(const uint8_t *img, int sw, int sh) {
     su.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8; su.pitch = (u16)g_pitch; su.offset = g_fb_off[g_fb_cur];
     rsxSetTransferScaleMode(g_ctx, GCM_TRANSFER_MAIN_TO_LOCAL, GCM_TRANSFER_SURFACE);
     rsxSetTransferScaleSurface(g_ctx, &sc, &su);
-    wait_finish();   /* la PPU duerme mientras el RSX escala; el HUD se dibuja después, encima */
+    /* tope real de 60 ms; si el RSX no responde 3 veces seguidas se vuelve al escalado por CPU */
+    if (wait_finish_ms(60)) g_rsx_to_run = 0;
+    else { g_st.rsx_timeouts++; if (++g_rsx_to_run >= 3) { g_hw_scale = 0; logf_("RSX no responde (3 esperas seguidas de 60 ms): se vuelve al escalado por CPU"); } }
     return 1;
 }
 static void present_img(const uint8_t *img, int sw, int sh) {
@@ -238,25 +251,34 @@ static void present_img(const uint8_t *img, int sw, int sh) {
     draw_overlay(fb);
     flip();
 }
-static int64_t now_us(void);
 static int64_t g_fps_t0; static int g_fps_n;
+#define STAGE(n) do { g_st.pstage = (n); g_st.pstage_us = (uint32_t)now_us(); } while (0)
 static void present_thread(void *arg) {
     (void)arg;
     while (g_prun) {
-        int idx = -1, fresh = 0;
-        if (g_pub_idx >= 0) {
-            do { idx = g_pub_idx; g_busy_idx = idx; __sync_synchronize(); } while (idx != g_pub_idx && g_pub_idx >= 0);
-            fresh = (g_pub_seq != g_shown_seq);
+        int idx = -1, fresh = 0; int64_t now = now_us();
+        STAGE(1);
+        q_lock();
+        if (g_qn > 0) {
+            int64_t age = now - g_qus[0];
+            /* colchón: con 2 imágenes en cola se muestra la más vieja; con 1 sola se espera hasta 40 ms por si llega otra (absorbe ráfagas/huecos del Wi‑Fi) */
+            if (g_qn >= 2 || age >= 40000) {
+                idx = g_q[0]; for (int i = 1; i < g_qn; i++) { g_q[i - 1] = g_q[i]; g_qus[i - 1] = g_qus[i]; }
+                g_qn--; g_busy_idx = idx; fresh = 1;
+            }
         }
-        if (!fresh && !g_redraw) { g_busy_idx = -1; usleep(2000); continue; }
+        q_unlock();
+        if (!fresh && !g_redraw) { usleep(1500); continue; }
         g_redraw = 0;
-        uint32_t seq = g_pub_seq; int64_t t0 = now_us();
-        if (idx >= 0 && g_pub_idx >= 0) present_img(g_pic_buf[idx], g_buf_w[idx], g_buf_h[idx]); else present_img(NULL, 0, 0);
-        g_busy_idx = -1;
+        int64_t t0 = now_us();
+        int bi = g_busy_idx;
+        STAGE(2);
+        if (bi >= 0) present_img(g_pic_buf[bi], g_buf_w[bi], g_buf_h[bi]); else present_img(NULL, 0, 0);
+        STAGE(0);
         int64_t t1 = now_us(); uint32_t dt = (uint32_t)(t1 - t0);
         g_st.present_us = g_st.present_us ? (g_st.present_us * 7 + dt) / 8 : dt;
         if (fresh) {
-            g_shown_seq = seq; g_st.pics_shown++; g_fps_n++;
+            g_st.pics_shown++; g_fps_n++;
             if (!g_fps_t0) g_fps_t0 = t1;
             if (t1 - g_fps_t0 >= 1000000) { g_st.shown_fps_x10 = (uint32_t)((int64_t)g_fps_n * 10000000 / (t1 - g_fps_t0)); g_fps_n = 0; g_fps_t0 = t1; }
         }
@@ -264,7 +286,11 @@ static void present_thread(void *arg) {
     sysThreadExit(0);
 }
 static void request_redraw(void) { if (g_prun) g_redraw = 1; else if (g_fb[0]) present_img(NULL, 0, 0); }
-static int pick_free_buf(void) { for (int i = 0; i < NPIC; i++) if (i != g_pub_idx && i != g_busy_idx) return i; return 0; }
+static int pick_free_buf(void) {   /* libre = ni en cola ni la que se está mostrando */
+    q_lock();
+    for (int i = 0; i < NPIC; i++) { int used = (i == g_busy_idx); for (int k = 0; k < g_qn; k++) if (g_q[k] == i) used = 1; if (!used) { q_unlock(); return i; } }
+    q_unlock(); return 0;
+}
 
 /* ───────── video (cellVdec) ───────── */
 static u32 g_vdec; static int g_vdec_open; static volatile int g_vdec_wedged;
@@ -427,14 +453,17 @@ static void pump_pictures(void) {
         int w = hi ? hi->width : 0, h = hi ? hi->height : 0;
         int64_t t_in = (int64_t)p->userdata[0];
         if (w <= 0 || h <= 0 || w > MAX_W || h > MAX_H) { ATOMIC_DEC(g_pic_ready); g_st.decode_errors++; vdecGetPicture(g_vdec, &fmt, NULL); continue; }
-        /* Si el presentador aún no mostró la imagen anterior y ya hay otra detrás, esta se descarta SIN convertir a ARGB (la conversión es el gasto). */
-        if (g_pic_ready > 1 && g_pub_seq != g_shown_seq) { ATOMIC_DEC(g_pic_ready); g_st.pics_skipped++; vdecGetPicture(g_vdec, &fmt, NULL); continue; }
+        /* Si la cola de presentación ya está llena y todavía hay más imágenes detrás, esta se descarta SIN convertir a ARGB (la conversión es el gasto). */
+        if (g_pic_ready > 1 && g_qn >= QMAX) { ATOMIC_DEC(g_pic_ready); g_st.pics_skipped++; vdecGetPicture(g_vdec, &fmt, NULL); continue; }
         int bi = pick_free_buf();
         if (vdecGetPicture(g_vdec, &fmt, g_pic_buf[bi]) != 0) { ATOMIC_DEC(g_pic_ready); g_st.decode_errors++; continue; }
         ATOMIC_DEC(g_pic_ready); g_st.pics_out++; if (g_st.pics_out == 1) logf_("primera imagen decodificada: %dx%d", w, h);
         g_st.width = w; g_st.height = h; g_buf_w[bi] = w; g_buf_h[bi] = h;
         if (t_in > 0) g_st.decode_ms_last = (int)((now_us() - t_in) / 1000);
-        g_pub_idx = bi; __sync_synchronize(); g_pub_seq++;         /* se publica: el hilo de presentación la toma */
+        q_lock();
+        if (g_qn >= QMAX) { for (int i = 1; i < g_qn; i++) { g_q[i - 1] = g_q[i]; g_qus[i - 1] = g_qus[i]; } g_qn--; g_st.pics_skipped++; }   /* cola llena: se pierde la más vieja */
+        g_q[g_qn] = bi; g_qus[g_qn] = now_us(); g_qn++; g_st.queue_depth = (uint32_t)g_qn;
+        q_unlock();
     }
 }
 /* Reinicio del decodificador cuando se queda mudo con unidades pendientes (sin AUDONE/PICOUT): antes el receptor descartaba video para siempre. */
@@ -569,7 +598,7 @@ void ps3av_text(int row, const char *t) { if (row < 0 || row > 2) return; snprin
 void ps3av_hud(int on) { g_hud = on; }
 void ps3av_get_stats(ps3av_stats *o) { *o = g_st; }
 void ps3av_reset_stream(void) {
-    vdec_close(); g_have_key = 0; g_last_vpts = g_last_apts = -1; g_pub_idx = -1; g_shown_seq = g_pub_seq; g_redraw = 1; g_last_in_us = 0; g_st.width = g_st.height = 0; g_st.sps_profile = 0; g_sps_msg[0] = 0; g_last_progress_us = 0; aac_reset();
+    vdec_close(); g_have_key = 0; g_last_vpts = g_last_apts = -1; q_lock(); g_qn = 0; g_busy_idx = -1; q_unlock(); g_redraw = 1; g_last_in_us = 0; g_st.width = g_st.height = 0; g_st.sps_profile = 0; g_sps_msg[0] = 0; g_last_progress_us = 0; aac_reset();
     if (vdec_open() != 0) ps3av_message("No se pudo reiniciar el decodificador de video");
 }
 /* Botón PS → «Salir del juego»: el sistema solo avisa por este callback (SYSUTIL_EXIT_GAME); la app NO puede interceptar ni reasignar el botón PS.
@@ -606,7 +635,7 @@ int ps3av_init(void) {
     ioPadInit(7);
     sysUtilRegisterCallback(0, sysutil_cb, NULL);
     g_prun = 1;
-    if (sysThreadCreate(&g_pthread, present_thread, NULL, 1001, 0x10000, THREAD_JOINABLE, (char *)"opentv-present") != 0) { g_prun = 0; logf_("no se pudo crear el hilo de presentacion: se presenta en el hilo principal"); present_img(NULL, 0, 0); }
+    if (sysThreadCreate(&g_pthread, present_thread, NULL, 800, 0x10000, THREAD_JOINABLE, (char *)"opentv-present") != 0) { g_prun = 0; logf_("no se pudo crear el hilo de presentacion: se presenta en el hilo principal"); present_img(NULL, 0, 0); }
     else { g_pthread_ok = 1; g_redraw = 1; }
     return 0;
 }

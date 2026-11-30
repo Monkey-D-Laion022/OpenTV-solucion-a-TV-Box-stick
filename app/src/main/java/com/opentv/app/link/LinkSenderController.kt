@@ -95,6 +95,12 @@ class LinkSenderController private constructor(context: Context) {
         @Volatile var bufferMs = 0
         @Volatile var dropped = 0L
         @Volatile var closed = false
+        @Volatile var session: com.opentv.app.proto.OtSecureSession? = null
+        /** Medición de la escritura al socket (si el Wi‑Fi o el receptor frenan, aquí se ve): máximo y cantidad de escrituras lentas del último segundo. */
+        val sendMaxMs = java.util.concurrent.atomic.AtomicLong(0)
+        val sendSlow = java.util.concurrent.atomic.AtomicInteger(0)
+        val sendBytes = java.util.concurrent.atomic.AtomicLong(0)
+        val idleMaxMs = java.util.concurrent.atomic.AtomicLong(0)   // mayor hueco sin nada que enviar
     }
 
     /** El usuario compara el código en las dos pantallas y responde. */
@@ -274,6 +280,7 @@ class LinkSenderController private constructor(context: Context) {
             if (cappedBps < offeredBps) pipe.setBitrate(cappedBps.toInt())
             if (fpsCap > 0) mainHandler.post { pipe.setPumpFps(fpsCap) }
             pipe.requestKeyFrame()
+            a.session = s
             Thread({ readLoop(s, a, pipe) }, "opentv-link-read").apply { isDaemon = true; start() }
             writeLoop(s, a)
         } catch (e: OtProtocolException) {
@@ -312,9 +319,17 @@ class LinkSenderController private constructor(context: Context) {
     }
 
     private fun writeLoop(s: com.opentv.app.proto.OtSecureSession, a: Active) {
+        var lastItemMs = System.currentTimeMillis()
         while (running && !a.closed) {
             val item = a.queue.poll(500) ?: continue
+            val t0 = System.currentTimeMillis()
+            if (t0 - lastItemMs > a.idleMaxMs.get()) a.idleMaxMs.set(t0 - lastItemMs)
             s.send(OtWire.Type.TS_DATA, if (item.keyStart) OtWire.FLAG_KEY_START else 0, item.data)
+            val t1 = System.currentTimeMillis(); lastItemMs = t1
+            val d = t1 - t0
+            if (d > a.sendMaxMs.get()) a.sendMaxMs.set(d)
+            if (d > 100) a.sendSlow.incrementAndGet()
+            a.sendBytes.addAndGet(item.data.size.toLong())
         }
     }
 
@@ -351,6 +366,22 @@ class LinkSenderController private constructor(context: Context) {
         }
     }
 
+    private var lastLate = 0L; private var lastEncTotal = 0L
+    /** Diagnóstico del teléfono hacia el registro de la PS3 (línea «TEL:»): cola de envío, escrituras lentas del socket, huecos, atraso de captura, temperatura. */
+    private fun sendDiag(a: Active, pipe: CapturePipeline, enc: Int, renFps: Int?, kbps: Int, audio: String) {
+        val s = a.session ?: return
+        val late = pipe.lateTicks; val dLate = late - lastLate; lastLate = late
+        val sendMax = a.sendMaxMs.getAndSet(0); val slow = a.sendSlow.getAndSet(0); val idle = a.idleMaxMs.getAndSet(0); val sb = a.sendBytes.getAndSet(0)
+        val therm = if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
+            (app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus
+        }.getOrDefault(-1) else -1
+        val batt = runCatching { app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+        val tempC = (batt?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10.0
+        val text = "enc=$enc ren=${renFps ?: -1} kbps=$kbps env=${sb * 8 / 1000}kb cola=${a.queue.queuedKb()}KB drop=${a.queue.dropped} sendMax=${sendMax}ms lentas=$slow hueco=${idle}ms " +
+            "tarde=$dLate backlog=${pipe.backlog} audio=$audio term=$therm bat=${"%.1f".format(tempC)}C"
+        runCatching { s.send(OtWire.Type.DIAG, 0, text.toByteArray(Charsets.US_ASCII)) }
+    }
+
     private fun startStats(pipe: CapturePipeline, preset: IptvPreset) {
         val encRate = RateMeter(); val sentRate = RateMeter(); val renRate = RateMeter()
         var governor = FpsGovernor(preset.fps)
@@ -380,6 +411,7 @@ class LinkSenderController private constructor(context: Context) {
                         detail = if (a == null) "esperando receptor" else "enviando a ${a.peerName}"),
                 ) { mainHandler.post { stop() } }
                 if (a != null && !a.closed && running) {
+                    sendDiag(a, pipe, enc, renFps, kbps, audio)
                     _state.value = LinkSenderState.Streaming(
                         a.peerName, address, preset, enc, kbps, (a.bitrate.currentBps / 1000).toInt(), a.bufferMs, a.dropped,
                         a.queue.queuedBytes / 1024, audio, pipe.codecName, note = listOfNotNull(pipe.note ?: lastIssue, governorNote).joinToString(" ").ifBlank { null },

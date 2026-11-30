@@ -20,6 +20,7 @@
 #define T_TS 0x20
 #define T_PING 0x30
 #define T_PONG 0x31
+#define T_DIAG 0x33
 #define T_STATS 0x32
 #define T_CONTROL 0x40
 #define T_BYE 0x50
@@ -85,7 +86,7 @@ static int read_frame(const ot_io *io, int timeout_ms, uint8_t h[6], uint8_t *pa
     int r = io->recv_exact(io->u, h, 6, timeout_ms); if (r) return r;
     uint32_t n = rd32(h + 2);
     int known = h[0] == T_HELLO || h[0] == T_AUTH || h[0] == T_PAIR || h[0] == T_ERROR || h[0] == T_OFFER || h[0] == T_ACCEPT || h[0] == T_TS ||
-                h[0] == T_PING || h[0] == T_PONG || h[0] == T_STATS || h[0] == T_CONTROL || h[0] == T_BYE;
+                h[0] == T_PING || h[0] == T_PONG || h[0] == T_STATS || h[0] == T_DIAG || h[0] == T_CONTROL || h[0] == T_BYE;
     if (!known || n > MAX_PAYLOAD + 16) return -2;
     if (n && io->recv_exact(io->u, payload, n, 8000)) return -1;
     *len = n; return 0;
@@ -210,6 +211,7 @@ int ot_link_run(const ot_link_cfg *cfg, const ot_io *io, const ot_link_cb *cb) {
                         if (write_enc(io, &tx, T_ACCEPT, 0, a, 8)) { rc = OT_LINK_ERR_IO; goto done; } accepted = 1; last_stats = cb->now_ms ? cb->now_ms(cb->u) : 0; } break;
                     case T_TS: if (len % 188 == 0 && cb->on_ts) cb->on_ts(cb->u, pt, len, h[1] & 1); break;
                     case T_PING: if (write_enc(io, &tx, T_PONG, 0, pt, len)) { rc = OT_LINK_ERR_IO; goto done; } break;
+                    case T_DIAG: if (len > 0 && len < 400 && cb->on_diag) cb->on_diag(cb->u, pt, len); break;   /* telemetría de texto del teléfono */
                     case T_BYE: rc = OT_LINK_BYE; goto done;
                     case T_ERROR: rc = OT_LINK_ERR_PEER; goto done;
                     default: break;

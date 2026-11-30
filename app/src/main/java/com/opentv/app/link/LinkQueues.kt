@@ -27,6 +27,7 @@ class LinkOutQueue(maxBytes: Int = 4 * 1024 * 1024) {
         queue.poll(timeoutMs, TimeUnit.MILLISECONDS)?.also { queued.addAndGet(-it.data.size) }
 
     val queuedBytes: Int get() = queued.get()
+    fun queuedKb(): Int = queued.get() / 1024
     val skipping: Boolean get() = gate.isSkipping
 }
 

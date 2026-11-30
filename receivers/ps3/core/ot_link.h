@@ -26,6 +26,7 @@ typedef struct {
     void (*save_secret)(void *u, const uint8_t peer_id[8], const uint8_t psk[32]);
     uint64_t (*now_ms)(void *u);                                             /* reloj monotónico para el STATS de 1 s */
     int  (*should_stop)(void *u);                                            /* 1 = abandonar la sesión */
+    void (*on_diag)(void *u, const uint8_t *text, size_t n);                 /* texto de diagnóstico enviado por el teléfono (1 por segundo) */
 } ot_link_cb;
 
 typedef struct {

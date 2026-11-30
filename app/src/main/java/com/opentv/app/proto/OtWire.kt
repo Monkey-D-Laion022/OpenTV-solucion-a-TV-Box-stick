@@ -35,10 +35,12 @@ object OtWire {
         const val PING = 0x30
         const val PONG = 0x31
         const val STATS = 0x32
+        /** Texto de diagnóstico del emisor (1 por segundo); el receptor PS3 lo copia a su registro con el prefijo «TEL:». */
+        const val DIAG = 0x33
         const val CONTROL = 0x40
         const val BYE = 0x50
 
-        val ALL = setOf(HELLO, AUTH, PAIR_CONFIRM, ERROR, OFFER, ACCEPT, TS_DATA, PING, PONG, STATS, CONTROL, BYE)
+        val ALL = setOf(HELLO, AUTH, PAIR_CONFIRM, ERROR, OFFER, ACCEPT, TS_DATA, PING, PONG, STATS, DIAG, CONTROL, BYE)
     }
 
     /** Flags de `TS_DATA`. */
