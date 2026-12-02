@@ -94,25 +94,32 @@ data class OtAcceptCaps(val bitrateBps: Long, val fps: Int) {
  * si la cola crece o el socket se frena, baja el tope de bitrate a ~85 % de lo que el enlace realmente entrega; si está sano varios segundos, sube de a poco.
  * El bitrate efectivo es el MENOR entre este tope y el del [OtBitrateController].
  */
-class OtCongestion(private val maxBps: Long, private val minBps: Long = 800_000L) {
+class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_000L) {
     var capBps: Long = maxBps; private set
-    private var deliveredAvg = 0.0
+    private val recent = LongArray(10)      // entregado en los últimos 10 s en los que había cola (capacidad real del enlace)
+    private var idx = 0
     private var calm = 0
     private var holdDown = 0
+
+    private fun peak(): Long { var m = 0L; for (v in recent) if (v > m) m = v; return m }
 
     /** Una vez por segundo. [deliveredBps]: bits/s realmente escritos al socket; [queuedBytes]: cola de envío; [sendMaxMs]: escritura más lenta del segundo. */
     fun onSecond(deliveredBps: Long, queuedBytes: Int, sendMaxMs: Long): Long? {
         val before = capBps
-        val congested = queuedBytes > QUEUE_HIGH || sendMaxMs > SEND_SLOW_MS
-        if (deliveredBps > 0 && (congested || queuedBytes > QUEUE_LOW)) deliveredAvg = if (deliveredAvg == 0.0) deliveredBps.toDouble() else deliveredAvg * 0.6 + deliveredBps * 0.4
+        val backlog = queuedBytes > QUEUE_HIGH
+        val stall = sendMaxMs > SEND_SLOW_MS
+        recent[idx] = if (queuedBytes > QUEUE_LOW && !stall) deliveredBps else 0L
+        idx = (idx + 1) % recent.size
         if (holdDown > 0) holdDown--
-        if (congested) {
+        if (backlog || stall) {
             calm = 0
-            val target = if (deliveredAvg > 0) (deliveredAvg * 0.85).toLong() else (capBps * 0.8).toLong()
-            capBps = minOf(capBps, maxOf(minBps, target)).coerceAtLeast(minBps)
-            if (capBps < before) holdDown = 4
+            // Cola sostenida: el enlace rinde ~ lo que entregó en sus mejores segundos recientes. Un único corte puntual del Wi‑Fi (escritura lenta con cola chica)
+            // solo baja un 15 %: antes un solo corte hundía el tope hasta el piso y la imagen quedaba degradada ("dientes de sierra").
+            val target = if (backlog && peak() > 0) (peak() * 0.85).toLong().coerceAtLeast(capBps / 2) else if (holdDown == 0) (capBps * 0.85).toLong() else capBps
+            capBps = minOf(capBps, maxOf(minBps, target))
+            if (capBps < before) holdDown = 3
         } else if (queuedBytes < QUEUE_LOW && sendMaxMs < 100) {
-            if (++calm >= 4 && holdDown == 0) { capBps = minOf(maxBps, capBps + capBps / 10 + 100_000); calm = 0; deliveredAvg = 0.0 }
+            if (++calm >= 3 && holdDown == 0) { capBps = minOf(maxBps, capBps + capBps / 8 + 100_000); calm = 0 }
         } else calm = 0
         return if (capBps != before) capBps else null
     }

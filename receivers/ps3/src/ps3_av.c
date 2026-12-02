@@ -99,14 +99,16 @@ static void wait_rsx_idle(void) {
     g_label++; wait_finish();
 }
 #define STAGE(n) do { g_st.pstage = (n); g_st.pstage_us = (uint32_t)now_us(); } while (0)
+static volatile int g_flip_imm, g_pgen;
 static void flip(void) {
     STAGE(13);
     if (!g_first_flip) { int64_t t0 = now_us(); int to = 0; while (gcmGetFlipStatus() != 0) { if (now_us() - t0 > 100000) { to = 1; break; } usleep(100); } if (to) g_st.flip_timeouts++; }   /* tope REAL de 100 ms por cuadro */
     STAGE(14);
     gcmResetFlipStatus();
-    gcmSetFlip(g_ctx, (u8)g_fb_cur);
-    STAGE(15);
-    rsxFlushBuffer(g_ctx);
+    /* gcmSetFlip pasa por el búfer de comandos de la GPU y se colgó para siempre (rondas 14-16: etapa 14 hasta 77 s, con ~4400-4900 cuadros mostrados). El perro guardián
+     * (present_watchdog) abandona ese hilo y el nuevo presenta con gcmSetFlipImmediate, que va directo al sistema sin pasar por la GPU. */
+    if (g_flip_imm) gcmSetFlipImmediate((u8)g_fb_cur);
+    else { gcmSetFlip(g_ctx, (u8)g_fb_cur); STAGE(15); rsxFlushBuffer(g_ctx); }
     /* Ronda 15: se quitó gcmSetWaitFlip. En la ronda 14/15 el presentador quedó hasta 77 s dentro de present_img sin que venciera ningún tope (rsxTO=0 flipTO=0):
      * la GPU se queda esperando el flip y el búfer de comandos se llena, y rsxFlushBuffer/gcmSetFlip bloquean para siempre. La espera ya se hace por CPU con tope
      * (gcmGetFlipStatus arriba) y con 3 framebuffers no se escribe nunca sobre el que se está mostrando. */
@@ -261,8 +263,8 @@ static void present_img(const uint8_t *img, int sw, int sh) {
 }
 static int64_t g_fps_t0; static int g_fps_n;
 static void present_thread(void *arg) {
-    (void)arg;
-    while (g_prun) {
+    const int mygen = (int)(intptr_t)arg;
+    while (g_prun && mygen == g_pgen) {
         int idx = -1, fresh = 0; int64_t now = now_us();
         STAGE(1);
         q_lock();
@@ -291,6 +293,22 @@ static void present_thread(void *arg) {
         }
     }
     sysThreadExit(0);
+}
+static int g_pwd_restarts;
+/* Perro guardián del presentador (se llama desde el hilo principal): si el presentador lleva >1,5 s dentro de una misma etapa (no inactivo), se lo da por colgado
+ * (ni los topes del RSX ni del flip pueden vencer dentro de gcmSetFlip), se abandona y arranca otro que presenta con gcmSetFlipImmediate y escalado por CPU. */
+static void present_watchdog(void) {
+    if (!g_prun || g_pwd_restarts >= 3) return;
+    uint32_t st = g_st.pstage; if (st <= 1) return;
+    uint32_t age = (uint32_t)now_us() - g_st.pstage_us;
+    if (age < 1500000u || age > 600000000u) return;
+    g_pwd_restarts++; g_st.presenter_restarts = g_pwd_restarts;
+    logf_("presentador colgado en la etapa %u durante %u ms: se abandona ese hilo y se presenta con flip inmediato y escalado por CPU (reinicio %d/3)", st, age / 1000, g_pwd_restarts);
+    g_flip_imm = 1; g_hw_scale = 0;
+    int gen = ++g_pgen;
+    STAGE(1);
+    u64 tid;
+    if (sysThreadCreate(&tid, present_thread, (void *)(intptr_t)gen, 800, 0x10000, THREAD_JOINABLE, (char *)"opentv-present2") == 0) { g_pthread = tid; g_redraw = 1; }
 }
 static void request_redraw(void) { if (g_prun) g_redraw = 1; else if (g_fb[0]) present_img(NULL, 0, 0); }
 static int pick_free_buf(void) {   /* libre = ni en cola ni la que se está mostrando */
@@ -528,6 +546,7 @@ void ps3av_push_video(const uint8_t *d, size_t n, int64_t pts, int key) {
     if (r != 0) { g_st.last_decode_rc = r; if (g_st.decode_errors < 5) logf_("vdecDecodeAu devolvió 0x%x", (unsigned)r); g_st.decode_errors++; if (r == (s32)VDEC_ERROR_BUSY) { g_st.video_dropped_busy++; g_have_key = 0; } return; }
     g_au_head = (g_au_head + 1) % AU_SLOTS; g_au_inuse++; g_st.au_submitted++; if (!g_last_progress_us) g_last_progress_us = now_us();
     g_last_vpts = pts; if (g_last_apts >= 0) g_st.av_skew_ms = (int)((g_last_vpts - g_last_apts) / 90);
+    present_watchdog();
     pump_pictures();
 }
 
@@ -615,6 +634,7 @@ static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (voi
 /* Salida: NO se cierra el decodificador (puede estar atascado y vdecClose no vuelve); el sistema libera SPU, hilos y memoria al terminar el proceso. */
 void ps3av_exit_to_xmb(void) { printf("[opentv] saliendo al XMB\n"); g_arun = 0; sysProcessExit(0); }
 int ps3av_poll_buttons(void) {
+    present_watchdog();
     padData d; static int prev = 0; int cur = 0;
     sysUtilCheckCallback();
     if (g_exit_req) ps3av_exit_to_xmb();
@@ -642,7 +662,7 @@ int ps3av_init(void) {
     ioPadInit(7);
     sysUtilRegisterCallback(0, sysutil_cb, NULL);
     g_prun = 1;
-    if (sysThreadCreate(&g_pthread, present_thread, NULL, 800, 0x10000, THREAD_JOINABLE, (char *)"opentv-present") != 0) { g_prun = 0; logf_("no se pudo crear el hilo de presentacion: se presenta en el hilo principal"); present_img(NULL, 0, 0); }
+    if (sysThreadCreate(&g_pthread, present_thread, (void *)(intptr_t)g_pgen, 800, 0x10000, THREAD_JOINABLE, (char *)"opentv-present") != 0) { g_prun = 0; logf_("no se pudo crear el hilo de presentacion: se presenta en el hilo principal"); present_img(NULL, 0, 0); }
     else { g_pthread_ok = 1; g_redraw = 1; }
     return 0;
 }

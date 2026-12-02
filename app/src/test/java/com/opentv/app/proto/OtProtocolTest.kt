@@ -245,19 +245,27 @@ class OtProtocolTest {
 }
 
 class OtCongestionTest {
-    @org.junit.Test fun `baja al 85 por ciento de lo entregado cuando la cola crece y sube despacio cuando se calma`() {
+    @org.junit.Test fun `con cola sostenida baja hacia lo que el enlace entrega y sube despacio cuando se calma`() {
         val c = OtCongestion(10_000_000L)
-        check(c.onSecond(4_000_000L, 2_000_000, 800) == 3_400_000L)
+        c.onSecond(4_000_000L, 2_000_000, 100)           // 10 -> no menos de la mitad
+        check(c.capBps == 5_000_000L)
+        c.onSecond(4_000_000L, 2_000_000, 100)
         check(c.capBps == 3_400_000L)
-        repeat(3) { check(c.onSecond(3_400_000L, 0, 5) == null) }
         var subio = false
-        repeat(6) { if (c.onSecond(3_400_000L, 0, 5) != null) subio = true }
+        repeat(8) { if (c.onSecond(3_400_000L, 0, 5) != null) subio = true }
         check(subio && c.capBps > 3_400_000L && c.capBps < 5_000_000L)
     }
+    @org.junit.Test fun `un corte puntual no hunde el tope`() {
+        val c = OtCongestion(10_000_000L)
+        c.onSecond(9_000_000L, 0, 1500)                  // una escritura lenta con cola chica
+        check(c.capBps == 8_500_000L)
+        c.onSecond(0L, 0, 1500)                          // en espera: no baja otra vez enseguida
+        check(c.capBps == 8_500_000L)
+    }
     @org.junit.Test fun `nunca baja del piso`() {
-        val c = OtCongestion(10_000_000L, 800_000L)
-        repeat(10) { c.onSecond(100_000L, 3_000_000, 1500) }
-        check(c.capBps == 800_000L)
+        val c = OtCongestion(10_000_000L, 1_500_000L)
+        repeat(300) { c.onSecond(100_000L, 3_000_000, 1500) }
+        check(c.capBps == 1_500_000L)
     }
     @org.junit.Test fun `las peticiones de clave se espacian`() {
         val l = OtKeyFrameLimiter(2000)
