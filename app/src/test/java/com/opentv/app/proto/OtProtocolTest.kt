@@ -253,7 +253,7 @@ class OtCongestionTest {
         check(c.capBps == 3_400_000L)
         var subio = false
         repeat(8) { if (c.onSecond(3_400_000L, 0, 5) != null) subio = true }
-        check(subio && c.capBps > 3_400_000L && c.capBps < 5_000_000L)
+        check(subio && c.capBps > 3_400_000L && c.capBps <= 10_000_000L)
     }
     @org.junit.Test fun `un corte puntual no hunde el tope`() {
         val c = OtCongestion(10_000_000L)
@@ -261,6 +261,16 @@ class OtCongestionTest {
         check(c.capBps == 8_500_000L)
         c.onSecond(0L, 0, 1500)                          // en espera: no baja otra vez enseguida
         check(c.capBps == 8_500_000L)
+    }
+    @org.junit.Test fun `tras un bache vuelve rapido al ultimo tope bueno`() {
+        val c = OtCongestion(10_000_000L)
+        repeat(12) { c.onSecond(6_000_000L, 0, 5) }      // 12 s estables: el tope bueno queda en 10 M
+        c.onSecond(1_000_000L, 2_000_000, 100)
+        c.onSecond(1_000_000L, 2_000_000, 100)
+        val bajo = c.capBps
+        check(bajo < 4_000_000L)
+        repeat(10) { c.onSecond(bajo, 0, 5) }
+        check(c.capBps > bajo * 2)
     }
     @org.junit.Test fun `nunca baja del piso`() {
         val c = OtCongestion(10_000_000L, 1_500_000L)

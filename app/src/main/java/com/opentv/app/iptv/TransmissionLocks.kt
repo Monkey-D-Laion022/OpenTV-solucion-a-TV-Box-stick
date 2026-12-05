@@ -14,6 +14,7 @@ class TransmissionLocks(context: Context) {
     private val appContext = context.applicationContext
     private var cpu: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
+    private var wifiBg: WifiManager.WifiLock? = null
 
     @Suppress("DEPRECATION")
     fun acquire() {
@@ -26,11 +27,17 @@ class TransmissionLocks(context: Context) {
             }
         }
         runCatching {
-            val wm = appContext.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            wifi = wm.createWifiLock(mode, "OpenTV:wifi").apply {
-                setReferenceCounted(false)
-                acquire()
+            val wm = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            // Según la documentación de Android: LOW_LATENCY solo actúa con la app en primer plano y pantalla encendida;
+            // HIGH_PERF (API < 34) sigue activo en segundo plano. Se piden ambos para que al cambiar de app no se
+            // active el ahorro de energía de la radio. En API 34+ HIGH_PERF equivale a LOW_LATENCY (límite del sistema).
+            if (Build.VERSION.SDK_INT >= 29) {
+                wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "OpenTV:wifi-ll").apply {
+                    setReferenceCounted(false); acquire()
+                }
+            }
+            wifiBg = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "OpenTV:wifi-hp").apply {
+                setReferenceCounted(false); acquire()
             }
         }
     }
@@ -38,6 +45,8 @@ class TransmissionLocks(context: Context) {
     fun release() {
         runCatching { cpu?.let { if (it.isHeld) it.release() } }
         runCatching { wifi?.let { if (it.isHeld) it.release() } }
+        runCatching { wifiBg?.let { if (it.isHeld) it.release() } }
+        wifiBg = null
         cpu = null
         wifi = null
     }

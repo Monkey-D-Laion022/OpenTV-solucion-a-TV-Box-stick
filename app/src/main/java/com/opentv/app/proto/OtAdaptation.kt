@@ -100,6 +100,8 @@ class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_00
     private var idx = 0
     private var calm = 0
     private var holdDown = 0
+    private var lastGood = maxBps     // último tope que se sostuvo ≥10 s sin cola: tras un bache se vuelve a él rápido
+    private var stable = 0
 
     private fun peak(): Long { var m = 0L; for (v in recent) if (v > m) m = v; return m }
 
@@ -112,15 +114,19 @@ class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_00
         idx = (idx + 1) % recent.size
         if (holdDown > 0) holdDown--
         if (backlog || stall) {
-            calm = 0
+            calm = 0; stable = 0
             // Cola sostenida: el enlace rinde ~ lo que entregó en sus mejores segundos recientes. Un único corte puntual del Wi‑Fi (escritura lenta con cola chica)
             // solo baja un 15 %: antes un solo corte hundía el tope hasta el piso y la imagen quedaba degradada ("dientes de sierra").
             val target = if (backlog && peak() > 0) (peak() * 0.85).toLong().coerceAtLeast(capBps / 2) else if (holdDown == 0) (capBps * 0.85).toLong() else capBps
             capBps = minOf(capBps, maxOf(minBps, target))
             if (capBps < before) holdDown = 3
         } else if (queuedBytes < QUEUE_LOW && sendMaxMs < 100) {
-            if (++calm >= 3 && holdDown == 0) { capBps = minOf(maxBps, capBps + capBps / 8 + 100_000); calm = 0 }
-        } else calm = 0
+            if (++stable >= 10) { lastGood = capBps; stable = 0 }
+            if (++calm >= 2 && holdDown == 0) {
+                val step = if (capBps < lastGood) capBps / 4 + 100_000 else capBps / 8 + 100_000   // recuperación rápida hasta el último tope bueno
+                capBps = minOf(maxBps, capBps + step); calm = 0
+            }
+        } else { calm = 0; stable = 0 }
         return if (capBps != before) capBps else null
     }
 
