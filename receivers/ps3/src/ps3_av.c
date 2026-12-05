@@ -38,6 +38,7 @@
 
 #define CB_SIZE        0x100000
 #define HOST_SIZE      (32 * 1024 * 1024)
+static uint32_t g_cb_bytes;
 #define AU_SLOTS       16
 #define AU_SLOT_BYTES  (768 * 1024)
 #define MAX_W          1920
@@ -102,7 +103,12 @@ static void wait_rsx_idle(void) {
 static volatile int g_flip_imm, g_pgen;
 static void flip(void) {
     STAGE(13);
-    if (!g_first_flip) { int64_t t0 = now_us(); int to = 0; while (gcmGetFlipStatus() != 0) { if (now_us() - t0 > 100000) { to = 1; break; } usleep(100); } if (to) g_st.flip_timeouts++; }   /* tope REAL de 100 ms por cuadro */
+    if (g_flip_imm) {
+        /* flip inmediato: no actualiza gcmGetFlipStatus (en la ronda 17 cada cuadro esperaba 100 ms => 8,8 fps); se marca el ritmo por tiempo (~60 Hz) */
+        static int64_t last; int64_t t0 = now_us();
+        while (t0 - last < 16000 && t0 >= last) { usleep(500); t0 = now_us(); }
+        last = now_us();
+    } else if (!g_first_flip) { int64_t t0 = now_us(); int to = 0; while (gcmGetFlipStatus() != 0) { if (now_us() - t0 > 100000) { to = 1; break; } usleep(100); } if (to) g_st.flip_timeouts++; }   /* tope REAL de 100 ms por cuadro */
     STAGE(14);
     gcmResetFlipStatus();
     /* gcmSetFlip pasa por el búfer de comandos de la GPU y se colgó para siempre (rondas 14-16: etapa 14 hasta 77 s, con ~4400-4900 cuadros mostrados). El perro guardián
@@ -117,7 +123,11 @@ static void flip(void) {
 static int display_init(void) {
     void *host = memalign(1024 * 1024, HOST_SIZE);
     if (!host) return -1;
-    if (rsxInit(&g_ctx, CB_SIZE, HOST_SIZE, host) != 0) return -2;      /* también inicializa el montón de memoria RSX */
+    /* Cola de comandos de la GPU: 8 MiB (antes 1 MiB). Las tres veces que el presentador se colgó dentro de gcmSetFlip fue tras ~4400-4900 cuadros, que son ~1 MiB de
+     * comandos a ~236 bytes por cuadro con escalado RSX: sospecha = la vuelta del búfer. Con 8 MiB la primera vuelta llega ~8 veces más tarde. Si no inicializa, 1 MiB. */
+    g_cb_bytes = 0x800000;
+    if (rsxInit(&g_ctx, g_cb_bytes, HOST_SIZE, host) != 0) { g_cb_bytes = CB_SIZE; if (rsxInit(&g_ctx, g_cb_bytes, HOST_SIZE, host) != 0) return -2; }      /* también inicializa el montón de memoria RSX */
+    logf_("cola de comandos RSX: %u KiB", g_cb_bytes / 1024);
     videoState vs; videoResolution res; videoConfiguration vc;
     if (videoGetState(0, 0, &vs) != 0) return -3;
     if (videoGetResolution(vs.displayMode.resolution, &res) != 0) return -4;
@@ -622,7 +632,7 @@ void ps3av_push_audio(const uint8_t *d, size_t n, int64_t pts) {
 void ps3av_message(const char *t) { snprintf(g_msg, sizeof g_msg, "%s", t ? t : ""); printf("[opentv] %s\n", g_msg); request_redraw(); }
 void ps3av_text(int row, const char *t) { if (row < 0 || row > 2) return; snprintf(g_big[row], sizeof g_big[row], "%s", t ? t : ""); request_redraw(); }
 void ps3av_hud(int on) { g_hud = on; }
-void ps3av_get_stats(ps3av_stats *o) { *o = g_st; }
+void ps3av_get_stats(ps3av_stats *o) { *o = g_st; if (g_ctx && g_cb_bytes) o->cb_pct = (uint32_t)((uint64_t)((uintptr_t)g_ctx->current - (uintptr_t)g_ctx->begin) * 100 / g_cb_bytes); }
 void ps3av_reset_stream(void) {
     vdec_close(); g_have_key = 0; g_last_vpts = g_last_apts = -1; q_lock(); g_qn = 0; g_busy_idx = -1; q_unlock(); g_hw_scale = g_pic_mapped; g_redraw = 1; g_last_in_us = 0; g_st.width = g_st.height = 0; g_st.sps_profile = 0; g_sps_msg[0] = 0; g_last_progress_us = 0; aac_reset();
     if (vdec_open() != 0) ps3av_message("No se pudo reiniciar el decodificador de video");

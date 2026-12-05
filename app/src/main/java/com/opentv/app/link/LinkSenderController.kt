@@ -378,7 +378,7 @@ class LinkSenderController private constructor(context: Context) {
         if (last == 0L || kotlin.math.abs(eff - last) * 20 >= last) { a.lastApplied = eff; pipe.setBitrate(eff.toInt()) }
     }
     /** Diagnóstico del teléfono hacia el registro de la PS3 (línea «TEL:»): cola de envío, escrituras lentas del socket, huecos, atraso de captura, temperatura. */
-    private fun sendDiag(a: Active, pipe: CapturePipeline, enc: Double, renFps: Double?, kbps: Int, audio: String) {
+    private fun sendDiag(a: Active, pipe: CapturePipeline, enc: Double, renFps: Double?, kbps: Int, audio: String, gov: String) {
         val s = a.session ?: return
         val late = pipe.lateTicks; val dLate = late - lastLate; lastLate = late
         val sendMax = a.sendMaxMs.getAndSet(0); val slow = a.sendSlow.getAndSet(0); val idle = a.idleMaxMs.getAndSet(0); val sb = a.sendBytes.getAndSet(0)
@@ -395,13 +395,13 @@ class LinkSenderController private constructor(context: Context) {
         val batt = runCatching { app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
         val tempC = (batt?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10.0
         val text = "enc=${"%.0f".format(enc)} ren=${renFps?.let { "%.0f".format(it) } ?: "-"} kbps=$kbps cap=${(a.congestion?.capBps ?: 0) / 1000} env=${sb * 8 / 1000}kb cola=${a.queue.queuedKb()}KB drop=${a.queue.dropped} sendMax=${sendMax}ms lentas=$slow hueco=${idle}ms " +
-            "tarde=$dLate backlog=${pipe.backlog} audio=$audio $wifi term=$therm bat=${"%.1f".format(tempC)}C"
+            "tarde=$dLate backlog=${pipe.backlog} gov=$gov audio=$audio $wifi term=$therm bat=${"%.1f".format(tempC)}C"
         runCatching { s.send(OtWire.Type.DIAG, 0, text.toByteArray(Charsets.US_ASCII)) }
     }
 
     private fun startStats(pipe: CapturePipeline, preset: IptvPreset) {
         val encRate = RateMeter(); val sentRate = RateMeter(); val renRate = RateMeter()
-        var governor = FpsGovernor(preset.fps)
+        var governor = FpsGovernor(preset.fps, floorFps = preset.fps)   // OpenTV Link: NUNCA baja de los fps pedidos (en la ronda 17 el gobernador dejó el 1080p clavado en 30 con la red sana); ante sobrecarga solo se recorta el bitrate
         var governorCap = 0
         var governorNote: String? = null
         val aspect = app.resources.displayMetrics.let { it.widthPixels.toDouble() / it.heightPixels.coerceAtLeast(1) }
@@ -415,7 +415,7 @@ class LinkSenderController private constructor(context: Context) {
                 solo.onSecond(pipe.capturesSystemAudio, pipe.takeAudioPeakDb())
                 val a = active
                 val renFps = pipe.renderedFrames?.let { renRate.sample(it, now) }
-                if (receiverFpsCap != governorCap) { governorCap = receiverFpsCap; governor = FpsGovernor(if (governorCap > 0) governorCap else preset.fps) }
+                if (receiverFpsCap != governorCap) { governorCap = receiverFpsCap; val g = if (governorCap > 0) governorCap else preset.fps; governor = FpsGovernor(g, floorFps = g) }
                 if (pipe.pumpActive && a != null && !a.closed) {
                     val d = governor.onSecond(FpsGovernor.Sample(enc, renFps, kbps, kbps, 1, false))
                     if (d.changed) {
@@ -428,7 +428,7 @@ class LinkSenderController private constructor(context: Context) {
                         detail = if (a == null) "esperando receptor" else "enviando a ${a.peerName}"),
                 ) { mainHandler.post { stop() } }
                 if (a != null && !a.closed && running) {
-                    sendDiag(a, pipe, enc, renFps, kbps, audio)
+                    sendDiag(a, pipe, enc, renFps, kbps, audio, "${governor.targetFps}/${governor.lastCause.name}")
                     _state.value = LinkSenderState.Streaming(
                         a.peerName, address, preset, enc, kbps, (a.bitrate.currentBps / 1000).toInt(), a.bufferMs, a.dropped,
                         a.queue.queuedBytes / 1024, audio, pipe.codecName, note = listOfNotNull(pipe.note ?: lastIssue, governorNote).joinToString(" ").ifBlank { null },
