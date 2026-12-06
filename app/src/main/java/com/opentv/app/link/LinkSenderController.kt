@@ -372,6 +372,7 @@ class LinkSenderController private constructor(context: Context) {
 
     private var lastLate = 0L
     /** Bitrate efectivo = el menor entre el control del receptor y el control de congestión del emisor. */
+    @Volatile private var wifiNote: String? = null
     private fun applyBitrate(a: Active, pipe: CapturePipeline) {
         val eff = minOf(a.bitrate.currentBps, a.congestion?.capBps ?: Long.MAX_VALUE)
         val last = a.lastApplied
@@ -390,6 +391,7 @@ class LinkSenderController private constructor(context: Context) {
             @Suppress("DEPRECATION")
             val i = (app.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo
             val tx = if (android.os.Build.VERSION.SDK_INT >= 29) i.txLinkSpeedMbps else i.linkSpeed
+            wifiNote = if (i.rssi != -127 && i.rssi < -80) "Señal Wi‑Fi débil (${i.rssi} dBm): es la causa más probable de los cortes y bajones de FPS. Acercá el teléfono al router, evitá paredes en el camino o probá otro canal 5 GHz." else null
             "wifi=${i.frequency}MHz rssi=${i.rssi}dBm enlace=${i.linkSpeed}/${tx}Mbps"
         }.getOrDefault("wifi=?")
         val batt = runCatching { app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
@@ -431,7 +433,7 @@ class LinkSenderController private constructor(context: Context) {
                     sendDiag(a, pipe, enc, renFps, kbps, audio, "${governor.targetFps}/${governor.lastCause.name}")
                     _state.value = LinkSenderState.Streaming(
                         a.peerName, address, preset, enc, kbps, (a.bitrate.currentBps / 1000).toInt(), a.bufferMs, a.dropped,
-                        a.queue.queuedBytes / 1024, audio, pipe.codecName, note = listOfNotNull(pipe.note ?: lastIssue, governorNote).joinToString(" ").ifBlank { null },
+                        a.queue.queuedBytes / 1024, audio, pipe.codecName, note = listOfNotNull(pipe.note ?: lastIssue, governorNote, wifiNote, if (a.queue.dropped > 0) "Cuadros descartados por el emisor al saturarse el Wi‑Fi: ${a.queue.dropped}." else null).joinToString(" ").ifBlank { null },
                     )
                 }
             }

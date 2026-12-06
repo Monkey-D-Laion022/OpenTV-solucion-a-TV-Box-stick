@@ -5,3 +5,8 @@ Cambios (solo teléfono):
 2. OtCongestion v3: recuerda el último tope sostenido 10 s y, tras un bache, sube un 25 % por paso (cada 2 s de calma) hasta ese tope; luego 12 %. Menos tiempo degradado tras picos de cola (Stremio, picos de 1080p60).
 3. Tests: nuevo caso de recuperación rápida (todos OK en JVM).
 Pendiente: causa exacta del corte al cambiar de app (no probada), telemetría cb_pct del PS3 siempre 0.
+
+## Ronda 20 (resultados) -> app 6.10.6
+Log: PS3 sana (rsxTO=0, flipTO=0, reinicios=0, presentar ~1.5 ms, anillo nunca lleno, errDec=0). Los bajones coinciden con rssi -83..-91 dBm en 5 GHz: escrituras lentas de 400-900 ms, cola hasta 784 KB y descartes del emisor (drop 1500-2800). La pantalla mostraba solo "cuadros descartados" del receptor (0) y la cola instantánea.
+Un corte de ~26 s en el teléfono (TEL se detiene 6834) y reanudación tardía: causa NO probada.
+Cambio: la pantalla muestra aviso de señal Wi-Fi débil (< -80 dBm) y los cuadros descartados por el emisor.
