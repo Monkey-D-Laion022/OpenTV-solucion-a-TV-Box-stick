@@ -17,3 +17,8 @@ Hallazgo: cola de envío 0 KB y sendMax 3 ms mientras la PS3 recibía ~2 cuadros
 Arranque: el tope arrancaba en 10 Mbit y colapsaba a -85 dBm; sierra 4->8->colapso en todo el log.
 Cambios APP: SO_SNDBUF 192 KB; cola de salida 512 KB; OtCongestion arranca en 5 Mbit, recuerda el punto de colapso (failCap) y cerca de él sube despacio (+5 %) y lejos rápido (+25 %).
 Cambios PS3: salida ordenada con botón PS (detiene presentador, espera GPU, para audio, desregistra callback, vuelca registro) y registro de TODOS los eventos sysutil (menú PS, XMB) para diagnosticar. Causa del cuelgue con botón PS NO confirmada (el log no registró la salida).
+
+## Ronda 22 (resultados) -> app 6.10.8, PS3 6.10.5 / PKG 06.20
+Botón PS: el log (eventos del sistema, agregados en 6.10.4) muestra 0x121 (XMB empieza a dibujar) y 0x131 (menú abierto) y NINGÚN cuadro presentado después; 196 s más tarde, al elegir «Salir», llegan 0x101/0x11 y la salida ordenada termina bien ("salida lista", 3 veces). Causa más probable del "cuelgue": con la imagen quieta el presentador no hacía flips, y el XMB solo se dibuja sobre cuadros que la app sigue presentando. Corrección: con menú del sistema abierto se presenta a ritmo de pantalla y en reposo se re-presenta el último cuadro cada 100 ms. Sin probar en hardware.
+Señal débil: sesión Stremio -87..-90 dBm: tope clavado en el piso 1,5 Mbit, sendMax p90 ~1 s, 3423 descartes del emisor; 1080p60 PlayTV -83 dBm: fps mediano 55, tope mediano 5,7 Mbit. Es límite físico del enlace; la pantalla ahora muestra el tope REAL aplicado (antes mostraba el del controlador, 10000, aunque el tope fuera 1500).
+Sesiones cortas con ts 0-22 KB = reconexiones del usuario al cambiar de resolución.

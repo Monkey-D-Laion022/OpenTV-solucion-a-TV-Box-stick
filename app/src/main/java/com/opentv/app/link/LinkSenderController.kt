@@ -435,7 +435,7 @@ class LinkSenderController private constructor(context: Context) {
                 if (a != null && !a.closed && running) {
                     sendDiag(a, pipe, enc, renFps, kbps, audio, "${governor.targetFps}/${governor.lastCause.name}")
                     _state.value = LinkSenderState.Streaming(
-                        a.peerName, address, preset, enc, kbps, (a.bitrate.currentBps / 1000).toInt(), a.bufferMs, a.dropped,
+                        a.peerName, address, preset, enc, kbps, (minOf(a.bitrate.currentBps, a.congestion?.capBps ?: Long.MAX_VALUE) / 1000).toInt(), a.bufferMs, a.dropped,
                         a.queue.queuedBytes / 1024, audio, pipe.codecName, note = listOfNotNull(pipe.note ?: lastIssue, governorNote, wifiNote, if (a.queue.dropped > 0) "Cuadros descartados por el emisor al saturarse el Wi‑Fi: ${a.queue.dropped}." else null).joinToString(" ").ifBlank { null },
                     )
                 }

@@ -74,7 +74,7 @@ static int g_q[QMAX + 1]; static int64_t g_qus[QMAX + 1]; static volatile int g_
 static void q_lock(void) { while (__sync_lock_test_and_set(&g_qlock, 1)) usleep(100); }
 static void q_unlock(void) { __sync_lock_release(&g_qlock); }
 static volatile int g_redraw, g_prun;
-static sys_ppu_thread_t g_pthread; static int g_pthread_ok; static volatile int g_pexited;
+static sys_ppu_thread_t g_pthread; static int g_pthread_ok; static volatile int g_pexited; static volatile int g_xmb;
 static volatile int64_t g_last_audio_in_us;
 static int64_t g_last_in_us;
 #define GCM_LABEL_INDEX 255
@@ -273,7 +273,7 @@ static void present_img(const uint8_t *img, int sw, int sh) {
 }
 static int64_t g_fps_t0; static int g_fps_n;
 static void present_thread(void *arg) {
-    const int mygen = (int)(intptr_t)arg;
+    const int mygen = (int)(intptr_t)arg; int64_t last_flip_us = 0;
     while (g_prun && mygen == g_pgen) {
         int idx = -1, fresh = 0; int64_t now = now_us();
         STAGE(1);
@@ -287,13 +287,20 @@ static void present_thread(void *arg) {
             }
         }
         q_unlock();
-        if (!fresh && !g_redraw) { usleep(1500); continue; }
+        /* El XMB (botón PS) se dibuja sobre nuestro último fotograma y solo puede hacerlo si la app SIGUE presentando cuadros. Si la imagen está quieta
+         * (sin transmisión, o pausa del flujo) no hubo ningún flip y el menú no aparecía: la consola parecía colgada y el pad quedaba capturado por el sistema.
+         * Por eso: con el menú del sistema abierto se presenta a ritmo de pantalla, y en reposo se vuelve a presentar el último cuadro cada 100 ms. */
+        if (!fresh && !g_redraw) {
+            if (g_xmb || now - last_flip_us >= 100000) g_redraw = 1;
+            else { usleep(1500); continue; }
+        }
         g_redraw = 0;
         int64_t t0 = now_us();
         int bi = g_busy_idx;
         STAGE(2);
         if (bi >= 0) present_img(g_pic_buf[bi], g_buf_w[bi], g_buf_h[bi]); else present_img(NULL, 0, 0);
         STAGE(0);
+        last_flip_us = now_us();
         int64_t t1 = now_us(); uint32_t dt = (uint32_t)(t1 - t0);
         g_st.present_us = g_st.present_us ? (g_st.present_us * 7 + dt) / 8 : dt;
         if (fresh) {
@@ -644,7 +651,7 @@ static volatile int g_exit_req;
 static volatile u64 g_sys_ev[8]; static volatile uint32_t g_sys_w, g_sys_r; static void (*g_flusher)(void);
 void ps3av_set_flusher(void (*f)(void)) { g_flusher = f; }
 /* Se anotan TODOS los eventos del sistema (menú del botón PS abierto/cerrado, dibujo del XMB, salir) para verlos en el registro de la próxima prueba. */
-static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (void)usrdata; g_sys_ev[g_sys_w & 7] = status; g_sys_w++; if (status == SYSUTIL_EXIT_GAME) g_exit_req = 1; }
+static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (void)usrdata; g_sys_ev[g_sys_w & 7] = status; g_sys_w++; if (status == 0x121 || status == 0x131) g_xmb = 1; else if (status == 0x122 || status == 0x132) g_xmb = 0; if (status == SYSUTIL_EXIT_GAME) g_exit_req = 1; }
 /* Salida ordenada: antes se llamaba a sysProcessExit con el presentador en pleno envío de comandos a la GPU y el audio activo, lo que puede colgar la consola.
  * Ahora: se anota y se vuelca el registro, se detiene el presentador (espera acotada), se espera a que la GPU quede libre, se para el audio y recién entonces se sale.
  * NO se cierra el decodificador (puede estar atascado y vdecClose no vuelve); el sistema libera SPU, hilos y memoria al terminar el proceso. */
