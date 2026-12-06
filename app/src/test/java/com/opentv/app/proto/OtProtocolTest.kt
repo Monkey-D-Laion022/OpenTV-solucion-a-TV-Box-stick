@@ -270,7 +270,22 @@ class OtCongestionTest {
         val bajo = c.capBps
         check(bajo < 4_000_000L)
         repeat(10) { c.onSecond(bajo, 0, 5) }
-        check(c.capBps > bajo * 2)
+        check(c.capBps > bajo * 3 / 2)
+    }
+    @org.junit.Test fun `arranca conservador y sube rapido`() {
+        val c = OtCongestion(10_000_000L, startBps = 5_000_000L)
+        check(c.capBps == 5_000_000L)
+        repeat(10) { c.onSecond(c.capBps, 0, 5) }
+        check(c.capBps > 8_000_000L)
+    }
+    @org.junit.Test fun `cerca del punto de colapso sube despacio`() {
+        val c = OtCongestion(10_000_000L)
+        c.onSecond(6_000_000L, 2_000_000, 100)           // colapso con cola sostenida
+        val bajo = c.capBps
+        repeat(6) { c.onSecond(bajo, 0, 5) }
+        val a = c.capBps
+        repeat(4) { c.onSecond(bajo, 0, 5) }
+        check(c.capBps < a * 5 / 4)                      // pasado el punto de colapso el paso es chico
     }
     @org.junit.Test fun `nunca baja del piso`() {
         val c = OtCongestion(10_000_000L, 1_500_000L)

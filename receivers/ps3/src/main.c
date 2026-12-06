@@ -242,7 +242,7 @@ int main(int argc, char **argv) {
     }
     netInitialize();
     ps3av_set_datadir(g_dir);
-    ps3av_set_logger(log_line);
+    ps3av_set_logger(log_line); ps3av_set_flusher(log_flush);
     trace("OpenTV Receptor PS3 v%s (compilado %s %s)", OT_VERSION, __DATE__, __TIME__);
     trace("carpeta de datos: %s (argv[0]=%s) · el registro se copia también a %s", g_dir, (argc > 0 && argv && argv[0]) ? argv[0] : "?", TMPLOG);
     log_start();

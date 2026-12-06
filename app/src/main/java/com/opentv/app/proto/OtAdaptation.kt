@@ -94,8 +94,9 @@ data class OtAcceptCaps(val bitrateBps: Long, val fps: Int) {
  * si la cola crece o el socket se frena, baja el tope de bitrate a ~85 % de lo que el enlace realmente entrega; si está sano varios segundos, sube de a poco.
  * El bitrate efectivo es el MENOR entre este tope y el del [OtBitrateController].
  */
-class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_000L) {
-    var capBps: Long = maxBps; private set
+class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_000L, startBps: Long = maxBps) {
+    var capBps: Long = startBps.coerceIn(minBps, maxBps); private set
+    private var failCap = Long.MAX_VALUE   // tope al que el enlace colapsó la última vez: cerca de él se sube despacio (evita el diente de sierra 4→8→colapso)
     private val recent = LongArray(10)      // entregado en los últimos 10 s en los que había cola (capacidad real del enlace)
     private var idx = 0
     private var calm = 0
@@ -119,11 +120,12 @@ class OtCongestion(private val maxBps: Long, private val minBps: Long = 1_500_00
             // solo baja un 15 %: antes un solo corte hundía el tope hasta el piso y la imagen quedaba degradada ("dientes de sierra").
             val target = if (backlog && peak() > 0) (peak() * 0.85).toLong().coerceAtLeast(capBps / 2) else if (holdDown == 0) (capBps * 0.85).toLong() else capBps
             capBps = minOf(capBps, maxOf(minBps, target))
-            if (capBps < before) holdDown = 3
+            if (capBps < before) { holdDown = 3; if (backlog) failCap = minOf(failCap, before) }
         } else if (queuedBytes < QUEUE_LOW && sendMaxMs < 100) {
-            if (++stable >= 10) { lastGood = capBps; stable = 0 }
+            if (++stable >= 10) { lastGood = capBps; stable = 0; if (failCap != Long.MAX_VALUE) failCap = minOf(maxBps, failCap + failCap / 10) }
             if (++calm >= 2 && holdDown == 0) {
-                val step = if (capBps < lastGood) capBps / 4 + 100_000 else capBps / 8 + 100_000   // recuperación rápida hasta el último tope bueno
+                val fast = capBps < lastGood && capBps < failCap / 10 * 8                      // lejos del punto donde colapsó: recuperación rápida
+                val step = if (fast) capBps / 4 + 100_000 else capBps / 20 + 50_000            // cerca de él: sondeo lento
                 capBps = minOf(maxBps, capBps + step); calm = 0
             }
         } else { calm = 0; stable = 0 }

@@ -10,3 +10,10 @@ Pendiente: causa exacta del corte al cambiar de app (no probada), telemetría cb
 Log: PS3 sana (rsxTO=0, flipTO=0, reinicios=0, presentar ~1.5 ms, anillo nunca lleno, errDec=0). Los bajones coinciden con rssi -83..-91 dBm en 5 GHz: escrituras lentas de 400-900 ms, cola hasta 784 KB y descartes del emisor (drop 1500-2800). La pantalla mostraba solo "cuadros descartados" del receptor (0) y la cola instantánea.
 Un corte de ~26 s en el teléfono (TEL se detiene 6834) y reanudación tardía: causa NO probada.
 Cambio: la pantalla muestra aviso de señal Wi-Fi débil (< -80 dBm) y los cuadros descartados por el emisor.
+
+## Ronda 21 (resultados) -> app 6.10.7, PS3 6.10.4 / PKG 06.19
+Log: la PS3 sana otra vez (rsxTO=0, flipTO=0). Con RSX o CPU el presentador muestra 59,9 fps en ambos: los bajones coinciden con la red, no con SELECT.
+Hallazgo: cola de envío 0 KB y sendMax 3 ms mientras la PS3 recibía ~2 cuadros/s durante ~40 s => el búfer de envío del núcleo (varios MB) escondía el retraso. Búfer 529 ms con cola 499 KB en una captura.
+Arranque: el tope arrancaba en 10 Mbit y colapsaba a -85 dBm; sierra 4->8->colapso en todo el log.
+Cambios APP: SO_SNDBUF 192 KB; cola de salida 512 KB; OtCongestion arranca en 5 Mbit, recuerda el punto de colapso (failCap) y cerca de él sube despacio (+5 %) y lejos rápido (+25 %).
+Cambios PS3: salida ordenada con botón PS (detiene presentador, espera GPU, para audio, desregistra callback, vuelca registro) y registro de TODOS los eventos sysutil (menú PS, XMB) para diagnosticar. Causa del cuelgue con botón PS NO confirmada (el log no registró la salida).

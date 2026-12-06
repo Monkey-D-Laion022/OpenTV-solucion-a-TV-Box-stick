@@ -74,7 +74,7 @@ static int g_q[QMAX + 1]; static int64_t g_qus[QMAX + 1]; static volatile int g_
 static void q_lock(void) { while (__sync_lock_test_and_set(&g_qlock, 1)) usleep(100); }
 static void q_unlock(void) { __sync_lock_release(&g_qlock); }
 static volatile int g_redraw, g_prun;
-static sys_ppu_thread_t g_pthread; static int g_pthread_ok;
+static sys_ppu_thread_t g_pthread; static int g_pthread_ok; static volatile int g_pexited;
 static volatile int64_t g_last_audio_in_us;
 static int64_t g_last_in_us;
 #define GCM_LABEL_INDEX 255
@@ -302,6 +302,7 @@ static void present_thread(void *arg) {
             if (t1 - g_fps_t0 >= 1000000) { g_st.shown_fps_x10 = (uint32_t)((int64_t)g_fps_n * 10000000 / (t1 - g_fps_t0)); g_fps_n = 0; g_fps_t0 = t1; }
         }
     }
+    if (mygen == g_pgen) g_pexited = 1;
     sysThreadExit(0);
 }
 static int g_pwd_restarts;
@@ -640,13 +641,30 @@ void ps3av_reset_stream(void) {
 /* Botón PS → «Salir del juego»: el sistema solo avisa por este callback (SYSUTIL_EXIT_GAME); la app NO puede interceptar ni reasignar el botón PS.
  * Se limpia y se vuelve al XMB con sysProcessExit. Se comprueba cada vez que se leen los botones, que todos los bucles hacen a menudo. */
 static volatile int g_exit_req;
-static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (void)usrdata; if (status == SYSUTIL_EXIT_GAME) g_exit_req = 1; }
-/* Salida: NO se cierra el decodificador (puede estar atascado y vdecClose no vuelve); el sistema libera SPU, hilos y memoria al terminar el proceso. */
-void ps3av_exit_to_xmb(void) { printf("[opentv] saliendo al XMB\n"); g_arun = 0; sysProcessExit(0); }
+static volatile u64 g_sys_ev[8]; static volatile uint32_t g_sys_w, g_sys_r; static void (*g_flusher)(void);
+void ps3av_set_flusher(void (*f)(void)) { g_flusher = f; }
+/* Se anotan TODOS los eventos del sistema (menú del botón PS abierto/cerrado, dibujo del XMB, salir) para verlos en el registro de la próxima prueba. */
+static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (void)usrdata; g_sys_ev[g_sys_w & 7] = status; g_sys_w++; if (status == SYSUTIL_EXIT_GAME) g_exit_req = 1; }
+/* Salida ordenada: antes se llamaba a sysProcessExit con el presentador en pleno envío de comandos a la GPU y el audio activo, lo que puede colgar la consola.
+ * Ahora: se anota y se vuelca el registro, se detiene el presentador (espera acotada), se espera a que la GPU quede libre, se para el audio y recién entonces se sale.
+ * NO se cierra el decodificador (puede estar atascado y vdecClose no vuelve); el sistema libera SPU, hilos y memoria al terminar el proceso. */
+void ps3av_exit_to_xmb(void) {
+    static volatile int once; if (__sync_lock_test_and_set(&once, 1)) { for (;;) usleep(100000); }
+    logf_("saliendo al XMB: deteniendo presentador, GPU y audio");
+    g_prun = 0; for (int i = 0; i < 40 && !g_pexited; i++) usleep(10000);
+    logf_("presentador %s", g_pexited ? "detenido" : "no respondio en 400 ms (se sale igual)");
+    if (g_ctx) wait_finish_ms(300);
+    g_arun = 0; usleep(60000);
+    sysUtilUnregisterCallback(0);
+    logf_("salida lista");
+    if (g_flusher) g_flusher();
+    printf("[opentv] saliendo al XMB\n"); sysProcessExit(0);
+}
 int ps3av_poll_buttons(void) {
     present_watchdog();
     padData d; static int prev = 0; int cur = 0;
     sysUtilCheckCallback();
+    while (g_sys_r != g_sys_w) { logf_("evento del sistema 0x%llx", (unsigned long long)g_sys_ev[g_sys_r & 7]); g_sys_r++; }
     if (g_exit_req) ps3av_exit_to_xmb();
     if (ioPadGetData(0, &d) != 0 || d.len == 0) return 0;
     if (d.BTN_CROSS) cur |= PS3AV_BTN_CROSS; if (d.BTN_CIRCLE) cur |= PS3AV_BTN_CIRCLE; if (d.BTN_TRIANGLE) cur |= PS3AV_BTN_TRIANGLE;

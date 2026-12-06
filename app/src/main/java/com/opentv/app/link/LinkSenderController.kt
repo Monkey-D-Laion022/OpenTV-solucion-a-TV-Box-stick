@@ -259,6 +259,8 @@ class LinkSenderController private constructor(context: Context) {
         var outcome = Outcome.DROPPED
         try {
             socket.tcpNoDelay = true
+            // Búfer de envío del núcleo acotado: con el predeterminado (varios MB) el Wi‑Fi débil acumulaba segundos de video ahí dentro, sin que la cola ni sendMax lo mostraran (cola 0 KB y la PS3 sin datos).
+            runCatching { socket.sendBufferSize = 192 * 1024 }
             socket.soTimeout = 90_000 // el saludo y la confirmación del código pueden tardar
             val channel = OtChannel(socket.getInputStream(), socket.getOutputStream())
             val me = store.identity(store.senderCaps())
@@ -277,8 +279,9 @@ class LinkSenderController private constructor(context: Context) {
             val cappedBps = caps.bitrateBps
             val fpsCap = caps.fps
             receiverFpsCap = fpsCap
-            val a = Active(socket, LinkOutQueue(768 * 1024), s.peer.name, OtBitrateController(cappedBps))
-            a.congestion = com.opentv.app.proto.OtCongestion(cappedBps.coerceAtMost(offeredBps))
+            val a = Active(socket, LinkOutQueue(512 * 1024), s.peer.name, OtBitrateController(cappedBps))
+            a.congestion = com.opentv.app.proto.OtCongestion(cappedBps.coerceAtMost(offeredBps), startBps = 5_000_000L)
+            runCatching { applyBitrate(a, pipe) }
             active = a
             outcome = Outcome.STREAMED
             if (cappedBps < offeredBps) pipe.setBitrate(cappedBps.toInt())
