@@ -65,7 +65,7 @@ class DlnaSession(
     private suspend fun run() {
         log(DlnaPhase.READING_CAPS, "Leyendo los formatos que acepta ${renderer.friendlyName}…")
         val sink = client.readSink(renderer)
-        val selection = ProfileSelector.dropRejected(ProfileSelector.preferRemembered(ProfileSelector.select(sink, userProfile), rememberedKey), rejectedKeys)
+        val selection = ProfileSelector.dropRejected(ProfileSelector.preferRemembered(ProfileSelector.select(sink, userProfile), rememberedKey, userProfile), rejectedKeys)
         selection.reasons.forEach { log(DlnaPhase.READING_CAPS, it) }
         val sup = SessionSupervisor(selection.attempts.size, retriesFor = { i -> selection.attempts.getOrNull(i)?.let { if (!it.declaredByRenderer && it.hls && it.fps > 30) 0 else 2 } ?: 2 })
         _status.value = _status.value.copy(attempts = selection.attempts.size)

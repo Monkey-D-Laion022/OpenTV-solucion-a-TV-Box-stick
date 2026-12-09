@@ -70,10 +70,12 @@ class DlnaClient(private val connectTimeoutMs: Int = 3_000, private val readTime
         val t = r.avTransport.type
         // Para cortar lo anterior; el error se ignora (puede no haber nada que parar).
         soap(r.avTransport, "Stop", DlnaXml.stop(t))
-        val set = soap(r.avTransport, "SetAVTransportURI", DlnaXml.setUri(t, url, DlnaXml.didl(title, url, protocolInfo)))
+        val set = soap(r.avTransport, "SetAVTransportURI", DlnaXml.setUri(t, url, DlnaXml.didl(title, url, protocolInfo)), readTimeoutOverrideMs = SLOW_TV_MS)
         if (!set.ok) return set
-        return soap(r.avTransport, "Play", DlnaXml.play(t))
+        return soap(r.avTransport, "Play", DlnaXml.play(t), readTimeoutOverrideMs = SLOW_TV_MS)
     }
+    // El LG 42LB5800 tarda en contestar la orden (a los 6 s daba SocketTimeout aunque la ejecutaba); el reintento reiniciaba el flujo y acababa cambiando de formato.
+    private val SLOW_TV_MS = 20_000
 
     fun transport(r: Renderer): TransportInfo? {
         val res = soap(r.avTransport, "GetTransportInfo", DlnaXml.transportInfo(r.avTransport.type))

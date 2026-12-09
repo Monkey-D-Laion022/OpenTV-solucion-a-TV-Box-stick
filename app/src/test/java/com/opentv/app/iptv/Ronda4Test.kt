@@ -46,6 +46,12 @@ class Ronda4Test {
         assertEquals(ts.key, re.attempts.first().key); assertEquals(sel.attempts.size, re.attempts.size)
         assertEquals(sel, ProfileSelector.preferRemembered(sel, "no-existe"))
         assertEquals(sel, ProfileSelector.preferRemembered(sel, null))
+        // Con un perfil elegido por la persona (720p60), un formato recordado de otra resolución/FPS no pasa al primer lugar.
+        val user = ProfileSelector.UserProfile(1280, 720, 60, "HD_60", "720p · 60 fps")
+        val withUser = ProfileSelector.select(null, user)
+        val generic = withUser.attempts.first { it.height == 1080 && it.fps == 30 }
+        assertEquals(withUser, ProfileSelector.preferRemembered(withUser, generic.key, user))
+        assertEquals(1280, ProfileSelector.preferRemembered(withUser, generic.key, user).attempts.first().width)
     }
     @Test fun unIntentoEspeculativoSinReintentosPasaAlSiguienteEnSeguida() {
         val sup = SessionSupervisor(3, retriesFor = { i -> if (i == 0) 0 else 2 })

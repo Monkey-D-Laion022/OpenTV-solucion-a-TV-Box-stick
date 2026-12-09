@@ -43,9 +43,13 @@ object ProfileSelector {
     const val HLS_PROTOCOL_INFO_ALT = "http-get:*:application/x-mpegURL:DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     /** Pone primero la oferta que ya funcionó en este televisor (si sigue en la lista); el resto conserva su orden. */
-    fun preferRemembered(sel: Selection, rememberedKey: String?): Selection {
+    fun preferRemembered(sel: Selection, rememberedKey: String?, user: UserProfile? = null): Selection {
         val i = sel.attempts.indexOfFirst { it.key == rememberedKey }
         if (rememberedKey == null || i <= 0) return sel
+        // Si la persona eligió un perfil (p. ej. 720p60), lo recordado NO puede cambiarle resolución ni FPS: antes, un 1080p30 que había funcionado
+        // otra vez pasaba al primer lugar y un pedido de 720p60 terminaba saliendo en 1080p30.
+        val r = sel.attempts[i]
+        if (user != null && (r.height != user.height || r.fps != user.fps)) return sel
         return Selection(listOf(sel.attempts[i]) + sel.attempts.filterIndexed { j, _ -> j != i },
             sel.reasons + "Se prueba primero el formato que ya funcionó en este televisor: ${sel.attempts[i].label}.")
     }
