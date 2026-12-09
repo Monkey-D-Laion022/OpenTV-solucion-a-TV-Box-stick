@@ -151,7 +151,7 @@ class IptvServer(
                 }
                 IptvResponse.LiveTs -> {
                     note("$who · $method live.ts · 200 (continuo)")
-                    streamLive(client, out, head = method == "HEAD", who = who)
+                    streamLive(client, out, head = method == "HEAD", who = who, dlna = headers.keys.any { it.endsWith("dlna.org") })
                     return
                 }
             }
@@ -184,14 +184,15 @@ class IptvServer(
     private fun writeSimple(out: OutputStream, status: Int, message: String, close: Boolean) =
         writeBody(out, IptvResponse.Body(status, "text/plain; charset=utf-8", message.toByteArray()), head = false, keepAlive = !close)
 
-    private fun streamLive(client: Socket, out: OutputStream, head: Boolean, who: String) {
+    private fun streamLive(client: Socket, out: OutputStream, head: Boolean, who: String, dlna: Boolean = false) {
         // Cabeceras DLNA: los reproductores de televisores (LG NetCast incluido) las consultan para saber que es un flujo en vivo sin posición ni rangos.
         // Sin ellas algunos tratan el recurso como un archivo común: piden rangos, esperan un tamaño y acumulan un búfer largo antes de mostrar nada.
         // contentFeatures sin DLNA.ORG_PN es válido (el perfil lo decide el televisor); OP=00 = sin búsqueda por tiempo ni por bytes.
-        val header = "HTTP/1.1 200 OK\r\nContent-Type: video/MP2T\r\nCache-Control: no-cache, no-store\r\n" +
-            "transferMode.dlna.org: Streaming\r\n" +
+        // Solo si quien pide es un televisor DLNA (manda cabeceras *.dlna.org): el resto de clientes (apps IPTV, navegadores) recibe EXACTAMENTE la respuesta de antes.
+        val dlnaHeaders = if (dlna) "transferMode.dlna.org: Streaming\r\n" +
             "contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n" +
-            "Accept-Ranges: none\r\n" +
+            "Accept-Ranges: none\r\n" else ""
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: video/MP2T\r\nCache-Control: no-cache, no-store\r\n" + dlnaHeaders +
             "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
         out.write(header.toByteArray(Charsets.ISO_8859_1)); out.flush()
         if (head) return
