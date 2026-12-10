@@ -26,3 +26,8 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 - Revisado el ZIP "Ronda27" de rea (DeepSeek, base 6.10.11). No se incorporó nada de Android/DLNA/Miracast: sus cambios atacan hipótesis (SSDP, TRANSITIONING infinito, cabeceras por User-Agent, puerto RTP) y no los síntomas medidos (encoder/GPU saturados, governor a 30 fps).
   Además su cambio en ProfileSelector quitaría el respaldo 1080p30 del perfil genérico, y su `liveClients` marcaría como corte una sesión HLS.
 - Incorporado solo `audio_shutdown()` del receptor PS3 (cierre ordenado de audio antes de salir al XMB; el hilo de audio usa espera de 20 ms, el join no puede colgarse). PKG 6.10.6, compila y verifica; sin probar en consola.
+
+## Ronda 29 (2026-12-09) — Miracast 1080p60 forzado
+- M3 real del LG 42LB5800-SB (diagnóstico del usuario): `wfd_video_formats: 40 00 01 08 00019CFF ...` → perfiles CBP+CHP (máscara 3), **solo nivel 4.1** (máscara 0x08), CEA sin el bit 8 (1080p60); 53 modos declarados, ninguno 1080p60.
+- Hasta ahora «Forzar 1080p60» pedía siempre el nivel 4.2 (0x10), que el LG no declara. Ahora pide el nivel más alto que el televisor SÍ declara (0x08 en el LG). Es un experimento: el SPS del flujo sigue diciendo 4.2 y el LG puede ignorarlo o rechazarlo. Si lo rechaza en M4, vuelve solo al mejor modo declarado (720p60).
+- Prueba JVM aislada con el M3 real: forzado → 1920x1080p60 nivel 0x8. Tests de WfdSourceTest actualizados/agregado. No tocado: IPTV, DLNA, PS3.

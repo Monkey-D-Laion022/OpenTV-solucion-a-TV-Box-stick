@@ -60,8 +60,12 @@ class WfdSourceTest {
     }
     @Test fun forzar1080p60PideElModoNoDeclaradoYLoMarcaComoForzado() {
         val (c, _) = WfdFormatChooser.choose(m3("000000C0", level = "04"), force1080p60 = true) // declara 720p60 y 1080p30, no 1080p60
-        assertEquals("1920x1080p60", c!!.mode.label); assertTrue(c.forced); assertEquals(0x10, c.levelBit); assertEquals(IptvPreset.FULL_HD_60, c.preset)
+        assertEquals("1920x1080p60", c!!.mode.label); assertTrue(c.forced); assertEquals(0x04, c.levelBit); assertEquals(IptvPreset.FULL_HD_60, c.preset) // pide el nivel más alto que el TV declara (aquí 4.0)
         assertTrue(WfdSourceRtsp.m4(4, "192.168.49.1", 19000, c).contains("00000100")) // bit CEA 8
+    }
+    @Test fun forzarConElNivelQueDeclaraElLgPideNivel41() {
+        val (c, _) = WfdFormatChooser.choose(m3("00019CFF", level = "08"), force1080p60 = true) // M3 real del LG 42LB5800-SB: solo nivel 4.1
+        assertTrue(c!!.forced); assertEquals(0x08, c.levelBit); assertEquals("1920x1080p60", c.mode.label)
     }
     @Test fun forzarNoCambiaNadaSiElTelevisorYaDeclara1080p60() {
         val (c, _) = WfdFormatChooser.choose(m3("00000100", level = "1f"), force1080p60 = true)

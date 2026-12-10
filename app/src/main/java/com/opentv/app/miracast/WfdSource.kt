@@ -64,7 +64,10 @@ object WfdFormatChooser {
         ) {
             val audio = if (m3["wfd_audio_codecs"]?.contains("AAC", ignoreCase = true) == true) WfdAudioChoice.AAC else WfdAudioChoice.NONE
             val mode = WfdMode(WfdTable.CEA, 8, 1920, 1080, 60, false)
-            return WfdChoice(mode, IptvPreset.FULL_HD_60, profileBit, 0x10, audio,
+            // Ronda 29: antes se pedía siempre el nivel 4.2 (0x10). El LG 42LB5800-SB declara solo el nivel 4.1 (máscara 0x08): pedir un nivel que el
+            // televisor no declara pudo ser lo que lo dejaba en 30 fps. Ahora se pide el nivel más alto que el televisor SÍ declara (0x10 si no declara ninguno).
+            val forcedLevel = listOf(0x10, 0x08, 0x04, 0x02, 0x01).firstOrNull { v.levels and it != 0 } ?: 0x10
+            return WfdChoice(mode, IptvPreset.FULL_HD_60, profileBit, forcedLevel, audio,
                 "FORZADO: se pide 1920x1080p60 aunque el televisor no lo declara (declara ${v.modes.filter { !it.interlaced }.joinToString(", ") { it.label }.ifBlank { "ningún modo progresivo" }}). Experimental.", forced = true) to "ok"
         }
         for (c in CANDIDATES) {

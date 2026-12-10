@@ -95,3 +95,11 @@ Ver `CAMBIOS-RONDA5.md`: PS3 variantes de vdec; DLNA memoria de formato por TV y
 | IPTV | APROBADA | Sin cambios |
 | WVC 1080p60 | APROBADA con microcortes | Sin cambios propios |
 | Actualizar encima | FALLÓ | Causa no confirmada; diagnóstico en Ajustes → Sistema |
+
+## Cierre de etapa — 2026-12-09
+| Vía | Estado | Nota |
+|---|---|---|
+| IPTV (1080p60) | APROBADA | probada en ronda 28 con Play TV Premium y Stremio; sin cambios respecto de la ronda 26 |
+| DLNA | APROBADA con límite | otro Smart TV DLNA: 720p60 y 1080p excelentes; LG 42LB5800-SB: 720p60 con pixelados leves y audio desfasado con Play TV Premium (límite del televisor, no de la app) |
+| Miracast / Wi‑Fi Direct | APROBADA (720p60 en LG 42LB5800-SB) | el LG declara solo 1080p30 y 720p60; «Forzar 1080p60» envía 59–60 pero el LG lo muestra a 30. Pendiente opcional: probar «Forzar 1080p60» en el otro Smart TV |
+| PS3 (OpenTV Link) | EN PROGRESO | PKG 6.10.6 con cierre ordenado de audio; sin probar en consola |
