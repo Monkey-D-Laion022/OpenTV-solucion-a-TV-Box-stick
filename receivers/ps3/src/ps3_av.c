@@ -75,6 +75,7 @@ static void q_lock(void) { while (__sync_lock_test_and_set(&g_qlock, 1)) usleep(
 static void q_unlock(void) { __sync_lock_release(&g_qlock); }
 static volatile int g_redraw, g_prun;
 static sys_ppu_thread_t g_pthread; static int g_pthread_ok; static volatile int g_pexited; static volatile int g_xmb;
+static volatile int g_exit_req;
 static volatile int64_t g_last_audio_in_us;
 static int64_t g_last_in_us;
 #define GCM_LABEL_INDEX 255
@@ -423,7 +424,11 @@ static int probe_once(int ci) {
         u32 before = g_st.cb_audone + g_st.cb_picout;
         int r = 0; for (int t = 0; t < 20; t++) { r = vdecDecodeAu(g_vdec, VDEC_DECODER_MODE_NORMAL, &au); if (r != (s32)VDEC_ERROR_BUSY) break; usleep(1000); }
         int ok = 0;
-        if (r == 0) for (int i = 0; i < 70 && !ok; i++) { usleep(10000); if ((i % 10) == 0) sysUtilCheckCallback(); ok = (g_st.cb_audone + g_st.cb_picout) > before; }
+        if (r == 0) for (int i = 0; i < 70 && !ok; i++) {
+            usleep(10000);
+            if ((i % 10) == 0) { sysUtilCheckCallback(); if (g_exit_req) ps3av_exit_to_xmb(); }
+            ok = (g_st.cb_audone + g_st.cb_picout) > before;
+        }
         logf_("autotest config %d formato %d: vdecDecodeAu=0x%x -> %s (AUDONE %u PICOUT %u ERROR %u)", ci, fmt, (unsigned)r, ok ? "RESPONDE" : "sin respuesta", g_st.cb_audone, g_st.cb_picout, g_st.cb_error);
         if (ok) return fmt;
         if (r != 0) break;                              /* la cola se llenó o el decodificador rechazó: no tiene sentido seguir con esta */
@@ -474,7 +479,10 @@ static void vdec_close(void) {
     if (!g_vdec_open) return;
     g_close_done = 0; sys_ppu_thread_t th = 0;
     if (sysThreadCreate(&th, vdec_close_thread, NULL, 1200, 0x10000, THREAD_JOINABLE, (char *)"opentv-vdec-close") != 0) { vdec_close_body(); g_close_done = 1; }
-    for (int i = 0; i < 400 && !g_close_done; i++) { usleep(10000); if ((i % 10) == 0) sysUtilCheckCallback(); }
+    for (int i = 0; i < 400 && !g_close_done; i++) {
+        usleep(10000);
+        if ((i % 10) == 0) { sysUtilCheckCallback(); if (g_exit_req) ps3av_exit_to_xmb(); }
+    }
     g_vdec_open = 0; g_seq_started = 0; g_pic_ready = g_au_done = 0; g_au_head = g_au_tail = g_au_inuse = 0;
     if (g_close_done) { if (th) { u64 rv; sysThreadJoin(th, &rv); } if (g_vmem_sys) sysMemoryFree((sys_mem_addr_t)(uintptr_t)g_vmem); else free(g_vmem); g_vmem = NULL; }
     else { g_vdec_wedged = 1; g_st.vdec_wedged = 1; g_vmem = NULL; logf_("el decodificador no respondió al cierre (4 s): se abandona; el video queda desactivado hasta reiniciar la app"); }
@@ -573,6 +581,7 @@ static NeAACDecHandle g_aac; static int g_aac_ready;
 static float *g_ring; static volatile uint32_t g_rw, g_rr;   /* en fotogramas estéreo; un productor, un consumidor */
 static sys_ppu_thread_t g_athread; static volatile int g_arun; static u32 g_port; static sys_event_queue_t g_aq; static u64 g_akey;
 static audioPortConfig g_acfg;
+static int g_audio_up;   /* audioInit() se completó: audioQuit() solo tiene sentido en ese caso */
 
 static void audio_thread(void *arg) {
     (void)arg; u32 wi = 1; int primed = 0;                       /* como samples/audio/audiotest: se escribe por delante de readIndex */
@@ -600,6 +609,7 @@ static void audio_thread(void *arg) {
 static int audio_init(void) {
     g_ring = (float *)calloc((size_t)AUDIO_RING * 2, sizeof(float)); if (!g_ring) return -1;
     if (audioInit() != 0) return -2;
+    g_audio_up = 1;
     audioPortParam pp; memset(&pp, 0, sizeof pp);
     pp.numChannels = AUDIO_PORT_2CH; pp.numBlocks = AUDIO_BLOCK_8; pp.attrib = AUDIO_PORT_INITLEVEL; pp.level = 1.0f;
     if (audioPortOpen(&pp, &g_port) != 0) return -3;
@@ -636,6 +646,20 @@ void ps3av_push_audio(const uint8_t *d, size_t n, int64_t pts) {
     __asm__ volatile("lwsync" ::: "memory"); g_rw += frames;
 }
 
+/* Cierre ordenado del audio: hilo, puerto, cola de eventos y subsistema. Antes se salía al XMB con el hilo de audio
+ * todavía escribiendo en el puerto; en consola real eso puede dejar el proceso atascado dentro de sysProcessExit. */
+static void audio_shutdown(void) {
+    g_arun = 0;
+    if (g_athread) { u64 rv; sysThreadJoin(g_athread, &rv); g_athread = 0; }
+    if (g_port) { audioPortStop(g_port); }
+    /* La cola de notificación se quita ANTES de cerrar el puerto: al cerrar el puerto deja de ser válida. */
+    if (g_aq) { audioRemoveNotifyEventQueue(g_akey); }
+    if (g_port) { audioPortClose(g_port); g_port = 0; }
+    if (g_aq) { sysEventQueueDestroy(g_aq, 0); g_aq = 0; }
+    if (g_audio_up) { audioQuit(); g_audio_up = 0; }
+    aac_reset();          /* cierra faad2; el hilo de audio ya no existe */
+}
+
 /* ───────── API ───────── */
 void ps3av_message(const char *t) { snprintf(g_msg, sizeof g_msg, "%s", t ? t : ""); printf("[opentv] %s\n", g_msg); request_redraw(); }
 void ps3av_text(int row, const char *t) { if (row < 0 || row > 2) return; snprintf(g_big[row], sizeof g_big[row], "%s", t ? t : ""); request_redraw(); }
@@ -647,7 +671,6 @@ void ps3av_reset_stream(void) {
 }
 /* Botón PS → «Salir del juego»: el sistema solo avisa por este callback (SYSUTIL_EXIT_GAME); la app NO puede interceptar ni reasignar el botón PS.
  * Se limpia y se vuelve al XMB con sysProcessExit. Se comprueba cada vez que se leen los botones, que todos los bucles hacen a menudo. */
-static volatile int g_exit_req;
 static volatile u64 g_sys_ev[8]; static volatile uint32_t g_sys_w, g_sys_r; static void (*g_flusher)(void);
 void ps3av_set_flusher(void (*f)(void)) { g_flusher = f; }
 /* Se anotan TODOS los eventos del sistema (menú del botón PS abierto/cerrado, dibujo del XMB, salir) para verlos en el registro de la próxima prueba. */
@@ -657,11 +680,15 @@ static void sysutil_cb(u64 status, u64 param, void *usrdata) { (void)param; (voi
  * NO se cierra el decodificador (puede estar atascado y vdecClose no vuelve); el sistema libera SPU, hilos y memoria al terminar el proceso. */
 void ps3av_exit_to_xmb(void) {
     static volatile int once; if (__sync_lock_test_and_set(&once, 1)) { for (;;) usleep(100000); }
-    logf_("saliendo al XMB: deteniendo presentador, GPU y audio");
-    g_prun = 0; for (int i = 0; i < 40 && !g_pexited; i++) usleep(10000);
-    logf_("presentador %s", g_pexited ? "detenido" : "no respondio en 400 ms (se sale igual)");
+    logf_("saliendo al XMB: deteniendo presentador, audio y GPU");
+    g_prun = 0;
+    for (int i = 0; i < 100 && !g_pexited; i++) usleep(10000);   /* hasta 1 s, no bloquea para siempre */
+    logf_("presentador %s", g_pexited ? "detenido" : "no respondio en 1 s (se sale igual)");
+    if (g_pexited && g_pthread_ok) { u64 rv; sysThreadJoin(g_pthread, &rv); g_pthread_ok = 0; }
+    // El audio se cierra ANTES de sysProcessExit: el hilo de audio y el puerto ya no están activos cuando el
+    // sistema destruye el proceso (el orden anterior se asociaba al cuelgue al pulsar PS).
+    audio_shutdown();
     if (g_ctx) wait_finish_ms(300);
-    g_arun = 0; usleep(60000);
     sysUtilUnregisterCallback(0);
     logf_("salida lista");
     if (g_flusher) g_flusher();
@@ -702,7 +729,9 @@ int ps3av_init(void) {
     return 0;
 }
 void ps3av_shutdown(void) {
-    g_arun = 0; if (g_athread) { u64 rv; sysThreadJoin(g_athread, &rv); }
-    g_prun = 0; if (g_pthread_ok) { u64 rv; sysThreadJoin(g_pthread, &rv); g_pthread_ok = 0; }
+    audio_shutdown();
+    g_prun = 0;
+    for (int i = 0; i < 100 && !g_pexited; i++) usleep(10000);
+    if (g_pexited && g_pthread_ok) { u64 rv; sysThreadJoin(g_pthread, &rv); g_pthread_ok = 0; }
     vdec_close();
 }

@@ -16,3 +16,13 @@ Cambio: las cabeceras DLNA de live.ts ahora se envían SOLO si el cliente manda 
 Sin log adjunto: análisis con las 5 capturas y el código.
 1. 720p60 salía en 1080p30: `preferRemembered` ponía primero el formato que ya había funcionado en ese televisor (el genérico 1080p30) y `onOffer` cambiaba el preset del canal, pisando el perfil elegido. Verificado con prueba (con perfil 720p60 y 1080p30 recordado: antes 1080p30, ahora 720p60). Además la orden SetAVTransportURI/Play usa 20 s de espera (el LG daba SocketTimeout a los 6 s aunque ejecutaba la orden; el reintento reiniciaba el flujo).
 2. Teléfono lento / codificador 24-33 ms p50 con picos de 51 ms a 60 fps (presupuesto 16,6 ms): el codificador de hardware del Redmi 14C trabaja al límite en 1080p60; el bucle de dibujo (FramePump) ya es mínimo (un clear + un cuadrilátero por cuadro). El aviso de «27 s sin cuadros» coincide con una congelación del teléfono entero (las medidas de ese mismo cuadro son contradictorias: 60 fps codificados y último cuadro hace 27 s). Causa NO determinada sin log; no se cambió el motor.
+
+## Ronda 27 (DLNA al LG, 720p60 con Play TV Premium) -> app 6.10.12
+Capturas: gobernador a 30 fps por «dibujado (GPU o bomba) no llega», 149-154 tics atrasados, codificador p50 31-34 ms con picos 92-128 ms, enlace al 75 %. «Mantener 60 fps» (Ajustes > Sistema) está desactivado por defecto: con él el gobernador no baja de 60.
+Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_priority) si el equipo la ofrece; el resultado se muestra en la pantalla («Prioridad de GPU: ALTA concedida / no concedida / no ofrecida») para saber si el Redmi 14C la concede. El codificador ya usaba prioridad de tiempo real. Sin medir en hardware; el motor es compartido con IPTV (efecto esperado: neutro o mejor).
+
+## Ronda 28 (2026-12-09)
+- REVERTIDO el cambio de prioridad de GPU (EGL_IMG_context_priority) de la ronda 27: `FramePump.kt` y `CapturePipeline.kt` quedan idénticos a la ronda 26. IPTV no se toca.
+- Revisado el ZIP "Ronda27" de rea (DeepSeek, base 6.10.11). No se incorporó nada de Android/DLNA/Miracast: sus cambios atacan hipótesis (SSDP, TRANSITIONING infinito, cabeceras por User-Agent, puerto RTP) y no los síntomas medidos (encoder/GPU saturados, governor a 30 fps).
+  Además su cambio en ProfileSelector quitaría el respaldo 1080p30 del perfil genérico, y su `liveClients` marcaría como corte una sesión HLS.
+- Incorporado solo `audio_shutdown()` del receptor PS3 (cierre ordenado de audio antes de salir al XMB; el hilo de audio usa espera de 20 ms, el join no puede colgarse). PKG 6.10.6, compila y verifica; sin probar en consola.
