@@ -11,6 +11,7 @@ import com.opentv.app.stream.MirrorRequest
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import com.opentv.app.iptv.SoloTvAudio
 
 /**
  * Transmite la pantalla (y el audio, si hay permiso) al televisor por RTP/UDP con MPEG‑TS una vez que el intercambio RTSP
@@ -32,6 +33,16 @@ class WfdSourceStreamer(
     @Volatile var sendErrors = 0L; private set
     @Volatile var running = false; private set
     @Volatile private var stopped = false
+    // «Audio solo en TV» (mismo interruptor que IPTV y OpenTV Link): si está activado, el teléfono se silencia mientras el audio suene en el televisor.
+    private val solo = SoloTvAudio.get(appContext)
+    private val soloTick = object : Runnable {
+        override fun run() {
+            val p = pipe
+            if (stopped || p == null) return
+            runCatching { solo.onSecond(p.capturesSystemAudio, p.takeAudioPeakDb()) }
+            main.postDelayed(this, 1000L)
+        }
+    }
 
     fun start(remote: InetAddress, port: Int, choice: WfdChoice) {
         val sock = DatagramSocket()
@@ -83,6 +94,8 @@ class WfdSourceStreamer(
                 p.start()
                 startedAtMs = System.currentTimeMillis()
                 running = true
+                runCatching { solo.onStart(p.capturesSystemAudio) }
+                main.postDelayed(soloTick, 1000L)
             } catch (e: RuntimeException) {
                 onProblem("No se pudo iniciar la captura para Miracast: ${e.message ?: e.javaClass.simpleName}")
                 stop()
@@ -95,6 +108,8 @@ class WfdSourceStreamer(
     fun stop() {
         stopped = true
         running = false
+        main.removeCallbacks(soloTick)
+        runCatching { solo.onStop() } // restaura siempre el volumen del teléfono
         main.post { runCatching { pipe?.stop() }; pipe = null }
         runCatching { socket?.close() }; socket = null
         main.post { IptvService.stopIfIdle(appContext) } // el servicio solo se apaga si ninguna otra transmisión sigue registrada

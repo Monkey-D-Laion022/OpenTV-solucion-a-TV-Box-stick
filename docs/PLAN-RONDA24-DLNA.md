@@ -31,3 +31,7 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 - M3 real del LG 42LB5800-SB (diagnóstico del usuario): `wfd_video_formats: 40 00 01 08 00019CFF ...` → perfiles CBP+CHP (máscara 3), **solo nivel 4.1** (máscara 0x08), CEA sin el bit 8 (1080p60); 53 modos declarados, ninguno 1080p60.
 - Hasta ahora «Forzar 1080p60» pedía siempre el nivel 4.2 (0x10), que el LG no declara. Ahora pide el nivel más alto que el televisor SÍ declara (0x08 en el LG). Es un experimento: el SPS del flujo sigue diciendo 4.2 y el LG puede ignorarlo o rechazarlo. Si lo rechaza en M4, vuelve solo al mejor modo declarado (720p60).
 - Prueba JVM aislada con el M3 real: forzado → 1920x1080p60 nivel 0x8. Tests de WfdSourceTest actualizados/agregado. No tocado: IPTV, DLNA, PS3.
+
+## Ronda 30 (2026-12-09) — Miracast 1080p60 confirmado en el LG + «Audio solo en TV»
+- Prueba física (ronda 29, LG 42LB5800-SB, «Forzar 1080p60» con nivel 4.1): M4 aceptado 1920x1080p60, SETUP/PLAY OK, 155 s sin cortes, 0 errores de envío, codificación ≈60,0 fps promedio (59,5–62,9). El usuario vio en el LG «1920x1080, 60 Hz», sin retraso apreciable. Los diagnósticos confirman lo que ENVÍA el teléfono; lo que muestra el LG lo juzga la vista (el televisor no informa FPS).
+- Nuevo: `WfdSourceStreamer` usa `SoloTvAudio` (mismo interruptor que IPTV/Link): silencia el teléfono mientras el audio suena en el televisor y restaura el volumen al cortar. Botón en la pantalla Wi‑Fi Display (modo transmitir). Sin compilar Compose/Android aquí.

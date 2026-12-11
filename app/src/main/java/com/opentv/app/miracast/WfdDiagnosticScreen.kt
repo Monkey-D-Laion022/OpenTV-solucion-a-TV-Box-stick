@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.opentv.app.iptv.SoloTvAudio
 import com.opentv.app.ui.components.SafeArea
 import com.opentv.app.ui.components.TvButton
 import com.opentv.app.ui.theme.OpenTvColors
@@ -152,6 +153,14 @@ fun WfdDiagnosticScreen(
             )
 
             if (transmit) {
+                val soloAudio = remember { SoloTvAudio.get(context.applicationContext) }
+                val soloOn by soloAudio.enabled.collectAsStateWithLifecycle()
+                TvButton(
+                    if (soloOn) "Audio solo en TV: ACTIVADO (el teléfono se silencia al transmitir)" else "Audio solo en TV: desactivado (suena en el teléfono y en el TV)",
+                    { soloAudio.toggle(false) }, horizontalPadding = 20.dp,
+                )
+                Text("Es el mismo interruptor que usan IPTV y OpenTV Link. Se aplica al empezar la transmisión. Si el volumen del teléfono queda bajo, se restaura al cortar.",
+                    style = MaterialTheme.typography.bodySmall, color = OpenTvColors.Muted)
                 TvButton(
                     if (force1080) "Forzar 1080p60 aunque el televisor no lo declare: ACTIVADO (experimental)" else "Forzar 1080p60 aunque el televisor no lo declare: apagado",
                     { force1080 = !force1080 }, horizontalPadding = 20.dp,
