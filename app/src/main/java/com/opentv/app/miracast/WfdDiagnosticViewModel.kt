@@ -20,9 +20,9 @@ class WfdDiagnosticViewModel(application: Application) : AndroidViewModel(applic
     fun stopDiscovery() = discovery.stop()
 
     /** Solo se llama después de que el usuario confirmó el dispositivo en el diálogo. */
-    fun startTest(peer: P2pPeer, request: com.opentv.app.stream.MirrorRequest? = null, captureAudio: Boolean = false, force1080p60: Boolean = false) {
+    fun startTest(peer: P2pPeer, request: com.opentv.app.stream.MirrorRequest? = null, captureAudio: Boolean = false, quality: WfdQuality = WfdQuality.AUTO) {
         discovery.stop()
-        session.start(peer, request, captureAudio, force1080p60)
+        session.start(peer, request, captureAudio, quality)
     }
 
     fun cancelTest() = session.cancel()

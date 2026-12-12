@@ -54,7 +54,7 @@ fun WfdDiagnosticScreen(
     val session by viewModel.sessionUi.collectAsStateWithLifecycle()
     var toConfirm by remember { mutableStateOf<P2pPeer?>(null) }
     var transmit by remember { mutableStateOf(false) }
-    var force1080 by remember { mutableStateOf(false) }
+    var quality by remember { mutableStateOf(WfdQuality.AUTO) }
     var pendingPeer by remember { mutableStateOf<P2pPeer?>(null) }
     val context = LocalContext.current
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -63,7 +63,7 @@ fun WfdDiagnosticScreen(
         if (peer != null) {
             if (result.resultCode == Activity.RESULT_OK && data != null) {
                 val audio = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                viewModel.startTest(peer, MirrorRequest(result.resultCode, data), audio, force1080)
+                viewModel.startTest(peer, MirrorRequest(result.resultCode, data), audio, quality)
             } else viewModel.startTest(peer) // sin captura concedida: solo diagnóstico
         }
     }
@@ -162,8 +162,8 @@ fun WfdDiagnosticScreen(
                 Text("Es el mismo interruptor que usan IPTV y OpenTV Link. Se aplica al empezar la transmisión. Si el volumen del teléfono queda bajo, se restaura al cortar.",
                     style = MaterialTheme.typography.bodySmall, color = OpenTvColors.Muted)
                 TvButton(
-                    if (force1080) "Forzar 1080p60 aunque el televisor no lo declare: ACTIVADO (experimental)" else "Forzar 1080p60 aunque el televisor no lo declare: apagado",
-                    { force1080 = !force1080 }, horizontalPadding = 20.dp,
+                    "Calidad: ${quality.label}  (tocá para cambiar)",
+                    { quality = quality.next() }, horizontalPadding = 20.dp,
                 )
                 Text(
                     "El LG declara 1080p30 pero no 1080p60. Con esto OpenTV pide 1080p60 igual en M4. Si el televisor responde error, vuelve solo al mejor modo que sí declara (720p60 en el LG). " +

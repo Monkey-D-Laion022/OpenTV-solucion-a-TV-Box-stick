@@ -35,3 +35,9 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 ## Ronda 30 (2026-12-09) — Miracast 1080p60 confirmado en el LG + «Audio solo en TV»
 - Prueba física (ronda 29, LG 42LB5800-SB, «Forzar 1080p60» con nivel 4.1): M4 aceptado 1920x1080p60, SETUP/PLAY OK, 155 s sin cortes, 0 errores de envío, codificación ≈60,0 fps promedio (59,5–62,9). El usuario vio en el LG «1920x1080, 60 Hz», sin retraso apreciable. Los diagnósticos confirman lo que ENVÍA el teléfono; lo que muestra el LG lo juzga la vista (el televisor no informa FPS).
 - Nuevo: `WfdSourceStreamer` usa `SoloTvAudio` (mismo interruptor que IPTV/Link): silencia el teléfono mientras el audio suena en el televisor y restaura el volumen al cortar. Botón en la pantalla Wi‑Fi Display (modo transmitir). Sin compilar Compose/Android aquí.
+
+## Ronda 31 (2026-12-12) — Miracast: selector de calidad y telemetría
+- Informe físico (ronda 30): Miracast forzado 1080p60 con sonido funciona y el audio solo suena en el TV, pero «anda medio tildado» y el usuario sospecha ≤30 fps reales. No hay medición del lado del televisor.
+- Nuevo `WfdQuality` (Automática, 1080p60 forzado, 720p60, 1080p30, 720p30, 480p30): se traduce a los parámetros que ya tenía `WfdFormatChooser` (tope, fluidez, forzado); sin lógica de negociación nueva. Verificado con el M3 real del LG: AUTO→720p60, FORZADO→1080p60 nivel 4.1, HD60→720p60, FHD30→1080p30, HD30→720p30, SD30→480p.
+- Telemetría en el registro cada 5 s: mínimo de cuadros/s codificados por segundo, segundos por debajo de 50, pico de Mbit/s enviados, cola del codificador y tics atrasados. Solo lectura; no cambia la transmisión.
+- NO se cambió el bitrate ni el envío RTP (sin pacing): primero hay que saber si el tildado viene del teléfono (codificador), de la red (UDP sin retransmisión) o del decodificador del LG.

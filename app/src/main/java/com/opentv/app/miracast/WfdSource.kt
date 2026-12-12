@@ -29,6 +29,22 @@ enum class WfdAudioChoice(val m4Value: String, val label: String) {
     NONE("none", "sin audio (el televisor no ofrece AAC)"),
 }
 
+/**
+ * Calidad que pide el usuario para Miracast (ronda 31). Se traduce a los parámetros que [WfdFormatChooser] ya entiende, sin lógica nueva:
+ * un tope ([maxPreset]), si se prioriza fluidez, y si se fuerza 1080p60 aunque el televisor no lo declare.
+ * Lo que el televisor declara manda; si rechaza M4 se vuelve solo al mejor modo declarado.
+ */
+enum class WfdQuality(val label: String, val maxPreset: IptvPreset?, val preferFluidity: Boolean, val force1080p60: Boolean) {
+    AUTO("Automática (lo mejor que declara el televisor, priorizando 60 fps)", null, true, false),
+    FHD60_FORCED("1080p · 60 fps FORZADO (experimental: el televisor puede no declararlo)", null, true, true),
+    HD60("720p · 60 fps", IptvPreset.HD_60, true, false),
+    FHD30("1080p · 30 fps", IptvPreset.FULL_HD, false, false),
+    HD30("720p · 30 fps", IptvPreset.BALANCED, false, false),
+    SD30("480p · 30 fps (televisores muy viejos)", IptvPreset.COMPAT_480, false, false);
+
+    fun next(): WfdQuality = values()[(ordinal + 1) % values().size]
+}
+
 object WfdFormatChooser {
     private data class Cand(val w: Int, val h: Int, val fps: Int, val preset: IptvPreset, val level: Int)
 

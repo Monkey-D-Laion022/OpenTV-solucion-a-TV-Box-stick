@@ -40,6 +40,7 @@ class WfdSourceStreamer(
             val p = pipe
             if (stopped || p == null) return
             runCatching { solo.onSecond(p.capturesSystemAudio, p.takeAudioPeakDb()) }
+            sampleSecond(p)
             main.postDelayed(this, 1000L)
         }
     }
@@ -115,12 +116,30 @@ class WfdSourceStreamer(
         main.post { IptvService.stopIfIdle(appContext) } // el servicio solo se apaga si ninguna otra transmisión sigue registrada
     }
 
+    // Telemetría por segundo (solo lectura de contadores; no cambia lo que se transmite). Se resume y se reinicia en cada summary().
+    private var lastEnc = 0L; private var lastBytes = 0L
+    private var winMinFps = Int.MAX_VALUE; private var winMaxKbps = 0L; private var winSlowSecs = 0; private var winSecs = 0
+    private fun sampleSecond(p: CapturePipeline) {
+        val enc = p.encodedFrames; val b = bytes
+        if (lastEnc != 0L || lastBytes != 0L) {
+            val d = (enc - lastEnc).toInt(); val kbps = (b - lastBytes) * 8 / 1000
+            if (d < winMinFps) winMinFps = d
+            if (kbps > winMaxKbps) winMaxKbps = kbps
+            if (d < 50) winSlowSecs++
+            winSecs++
+        }
+        lastEnc = enc; lastBytes = b
+    }
+
     fun summary(): String {
         val p = pipe
         val secs = if (startedAtMs > 0) (System.currentTimeMillis() - startedAtMs) / 1000.0 else 0.0
         val enc = p?.encodedFrames ?: 0L
         val fps = if (secs >= 1.0) " · cuadros codificados $enc (≈ ${"%.1f".format(java.util.Locale.US, enc / secs)} fps promedio en ${secs.toInt()} s; no es lo que muestra el televisor)" else ""
-        return "RTP enviados: $packets paquetes, ${bytes / 1024} KB, errores de envío: $sendErrors$fps"
+        val win = if (winSecs > 0) " · últimos ${winSecs} s: mínimo ${winMinFps} cuadros/s codificados, ${winSlowSecs} s por debajo de 50, pico ${winMaxKbps / 1000.0} Mbit/s enviados" +
+            (p?.let { ", cola del codificador ${it.backlog} cuadro(s), tics atrasados ${it.lateTicks}" } ?: "") else ""
+        winMinFps = Int.MAX_VALUE; winMaxKbps = 0L; winSlowSecs = 0; winSecs = 0
+        return "RTP enviados: $packets paquetes, ${bytes / 1024} KB, errores de envío: $sendErrors$fps$win"
     }
     @Volatile private var startedAtMs = 0L
 }
