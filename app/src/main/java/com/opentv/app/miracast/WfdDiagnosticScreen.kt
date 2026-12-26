@@ -165,6 +165,8 @@ fun WfdDiagnosticScreen(
                     "Calidad: ${quality.label}  (tocá para cambiar)",
                     { quality = quality.next() }, horizontalPadding = 20.dp,
                 )
+                Text("Para mejor rendimiento: durante Miracast desconectá el teléfono del Wi‑Fi del router (dejá el Wi‑Fi encendido). Wi‑Fi Direct y el router comparten la radio del teléfono; con señal débil al router, la imagen se tilda.",
+                    style = MaterialTheme.typography.bodySmall, color = OpenTvColors.Muted)
                 Text(
                     "El LG declara 1080p30 pero no 1080p60. Con esto OpenTV pide 1080p60 igual en M4. Si el televisor responde error, vuelve solo al mejor modo que sí declara (720p60 en el LG). " +
                         "Si lo acepta pero la imagen sale negra o deformada, apagalo. El teléfono debe poder codificar 1080p60: con apps pesadas abiertas suele quedar en ~30 fps.",

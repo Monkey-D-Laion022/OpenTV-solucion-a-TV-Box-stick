@@ -51,7 +51,11 @@ class WfdSourceStreamer(
         val rtp = RtpTsPacketizer()
         fun emit(list: List<ByteArray>) {
             for (d in list) {
+                val t0 = System.nanoTime()
                 try { sock.send(DatagramPacket(d, d.size, remote, port)); packets++; bytes += d.size } catch (e: Exception) { sendErrors++ }
+                // Medición (ronda 32): si send() se bloquea es que la radio Wi‑Fi está ocupada/compartida; eso frena al codificador y explica los saltos de cola.
+                val ms = (System.nanoTime() - t0) / 1_000_000L
+                if (ms >= 10L) { slowSends++; if (ms > slowestSendMs) slowestSendMs = ms }
             }
         }
         val sink = object : PipelineSink {
@@ -104,7 +108,20 @@ class WfdSourceStreamer(
         }
     }
 
-    fun requestKeyFrame() { main.post { pipe?.requestKeyFrame() } }
+    @Volatile private var slowSends = 0; @Volatile private var slowestSendMs = 0L
+    @Volatile private var idrRequests = 0; @Volatile private var idrServed = 0; @Volatile private var lastIdrMs = 0L
+
+    /**
+     * El televisor pide un cuadro clave (M7) cuando pierde paquetes. Un cuadro clave pesa varias veces más que uno normal: si se atiende cada pedido,
+     * una racha de pérdidas produce ráfagas enormes que provocan más pérdidas. Se atiende como máximo uno cada 1,5 s; se cuentan todos los pedidos.
+     */
+    fun requestKeyFrame() {
+        idrRequests++
+        val now = System.currentTimeMillis()
+        if (now - lastIdrMs < 1_500L) return
+        lastIdrMs = now; idrServed++
+        main.post { pipe?.requestKeyFrame() }
+    }
 
     fun stop() {
         stopped = true
@@ -138,8 +155,10 @@ class WfdSourceStreamer(
         val fps = if (secs >= 1.0) " · cuadros codificados $enc (≈ ${"%.1f".format(java.util.Locale.US, enc / secs)} fps promedio en ${secs.toInt()} s; no es lo que muestra el televisor)" else ""
         val win = if (winSecs > 0) " · últimos ${winSecs} s: mínimo ${winMinFps} cuadros/s codificados, ${winSlowSecs} s por debajo de 50, pico ${winMaxKbps / 1000.0} Mbit/s enviados" +
             (p?.let { ", cola del codificador ${it.backlog} cuadro(s), tics atrasados ${it.lateTicks}" } ?: "") else ""
+        val net = " · envíos lentos (≥10 ms): $slowSends, el peor ${slowestSendMs} ms · pedidos de cuadro clave del televisor: $idrRequests (atendidos $idrServed)"
+        slowSends = 0; slowestSendMs = 0L
         winMinFps = Int.MAX_VALUE; winMaxKbps = 0L; winSlowSecs = 0; winSecs = 0
-        return "RTP enviados: $packets paquetes, ${bytes / 1024} KB, errores de envío: $sendErrors$fps$win"
+        return "RTP enviados: $packets paquetes, ${bytes / 1024} KB, errores de envío: $sendErrors$fps$win$net"
     }
     @Volatile private var startedAtMs = 0L
 }

@@ -41,3 +41,9 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 - Nuevo `WfdQuality` (Automática, 1080p60 forzado, 720p60, 1080p30, 720p30, 480p30): se traduce a los parámetros que ya tenía `WfdFormatChooser` (tope, fluidez, forzado); sin lógica de negociación nueva. Verificado con el M3 real del LG: AUTO→720p60, FORZADO→1080p60 nivel 4.1, HD60→720p60, FHD30→1080p30, HD30→720p30, SD30→480p.
 - Telemetría en el registro cada 5 s: mínimo de cuadros/s codificados por segundo, segundos por debajo de 50, pico de Mbit/s enviados, cola del codificador y tics atrasados. Solo lectura; no cambia la transmisión.
 - NO se cambió el bitrate ni el envío RTP (sin pacing): primero hay que saber si el tildado viene del teléfono (codificador), de la red (UDP sin retransmisión) o del decodificador del LG.
+
+## Ronda 32 (2026-12-12) — Miracast: medir y no amplificar pérdidas
+- Datos físicos (LG 42LB5800-SB, ronda 31): 1080p60 forzado: codificación 56–58 fps promedio, mínimos por segundo de 23–40 en algunos tramos, cola del codificador con saltos a 16–21 cuadros, tics atrasados 1→161 en 85 s, bitrate medio ≈9 Mbit/s con picos 8–17,8 (pedido 10). 720p60: 59–62 fps, tics atrasados ≈0, pico de cola a 21 cuadros una vez; picos 6–10 Mbit/s. El teléfono sostiene ~60 fps en 720p60; el tildado visible apunta a la radio/red o al televisor.
+- Hipótesis (NO confirmada): Wi‑Fi Direct y la conexión al router comparten la radio del teléfono (router a −85 dBm); `send()` UDP se bloquea durante esos huecos y el codificador acumula cola.
+- Cambios (solo Miracast; IPTV/DLNA/PS3 intactos): (1) telemetría: envíos UDP lentos (≥10 ms) y el peor, pedidos M7 de cuadro clave del TV y cuántos se atienden; (2) los pedidos de cuadro clave se atienden como máximo uno cada 1,5 s (evita ráfagas de cuadros clave en cascada); (3) aviso en pantalla: desconectar el Wi‑Fi del router durante Miracast.
+- Sin tocar bitrate ni pacing RTP hasta ver esas mediciones.
