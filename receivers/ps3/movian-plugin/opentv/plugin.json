@@ -1,0 +1,11 @@
+{
+  "type": "ecmascript",
+  "id": "opentv",
+  "file": "opentv.js",
+  "title": "OpenTV",
+  "version": "0.1",
+  "author": "OpenTV",
+  "category": "video",
+  "synopsis": "Reproduce en Movian el canal IPTV que transmite la app OpenTV del celular (misma red Wi-Fi).",
+  "description": "Pegá en Ajustes la dirección que muestra OpenTV en IPTV (ej. http://192.168.1.20:8080/abc123). Abrí OpenTV > IPTV y empezá a transmitir antes de entrar aquí."
+}

@@ -51,7 +51,7 @@ class WfdSourceTest {
         val c = WfdFormatChooser.choose(m3("000001C0")).first!!
         val text = WfdSourceRtsp.m4(4, "192.168.49.1", 19000, c)
         assertTrue(text.startsWith("SET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0\r\nCSeq: 4"))
-        assertTrue(text.contains("wfd_video_formats: 00 00 01 04 00000080 00000000 00000000 00 0000 0000 00 none none"))
+        assertTrue(text.contains("wfd_video_formats: 38 00 01 04 00000080 00000000 00000000 00 0000 0000 00 none none"))
         assertTrue(text.contains("wfd_audio_codecs: AAC 00000001 00"))
         assertTrue(text.contains("wfd_presentation_URL: rtsp://192.168.49.1/wfd1.0/streamid=0 none"))
         assertTrue(text.contains("wfd_client_rtp_ports: RTP/AVP/UDP;unicast 19000 0 mode=play"))

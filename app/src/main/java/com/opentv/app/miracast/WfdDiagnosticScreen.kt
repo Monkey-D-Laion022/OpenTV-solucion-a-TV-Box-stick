@@ -176,6 +176,12 @@ fun WfdDiagnosticScreen(
 
             // ---- 2. Prueba ----
             if (session.started || session.running) {
+                // Pantalla encendida mientras dura la sesión: al apagarse, Android corta la captura y la transmisión se queda sin video.
+                val keepView = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.DisposableEffect(session.running) {
+                    keepView.keepScreenOn = session.running
+                    onDispose { keepView.keepScreenOn = false }
+                }
                 Text("2 · Prueba de negociación", style = MaterialTheme.typography.titleLarge, color = OpenTvColors.OnBackground)
                 if (session.running) {
                     Text(

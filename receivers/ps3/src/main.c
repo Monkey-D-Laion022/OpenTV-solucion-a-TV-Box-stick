@@ -75,13 +75,14 @@ static void load_device_id(uint8_t id[8]) {
     FILE *f = fopen(DEVID, "rb"); if (f && fread(id, 1, 8, f) == 8) { fclose(f); return; } if (f) fclose(f);
     size_t n; mbedtls_hardware_poll(NULL, id, 8, &n); f = fopen(DEVID, "wb"); if (f) { fwrite(id, 1, 8, f); fclose(f); }
 }
-typedef struct { char host[64]; int port; char name[48]; int max_fps_1080; int max_kbps; } cfg_t;
+typedef struct { char host[64]; int port; char path[64]; char name[48]; int max_fps_1080; int max_kbps; } cfg_t;
 static void read_cfg(cfg_t *c) {
-    memset(c, 0, sizeof *c); c->port = 8080; strcpy(c->name, "PS3"); c->max_fps_1080 = 0; c->max_kbps = 12000;
+    memset(c, 0, sizeof *c); c->port = 8080; strcpy(c->path, "/tv"); strcpy(c->name, "PS3"); c->max_fps_1080 = 0; c->max_kbps = 12000;
     FILE *f = fopen(CFG, "r"); if (!f) return; char l[128];
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0;
         if (!strncmp(l, "host=", 5)) snprintf(c->host, sizeof c->host, "%.63s", l + 5);
         else if (!strncmp(l, "port=", 5)) c->port = atoi(l + 5);
+        else if (!strncmp(l, "path=", 5)) snprintf(c->path, sizeof c->path, "%.55s", l + 5);   /* prefijo secreto del teléfono: «/tv» (acceso corto) o «/código» */
         else if (!strncmp(l, "name=", 5)) snprintf(c->name, sizeof c->name, "%.47s", l + 5);
         else if (!strncmp(l, "fps1080cap=", 11)) c->max_fps_1080 = atoi(l + 11);   /* nombre nuevo: un fps1080=30 viejo en opentv.cfg ya no limita */
         else if (!strncmp(l, "maxkbps=", 8)) c->max_kbps = atoi(l + 8); }
@@ -223,7 +224,9 @@ static void idle_screen(const cfg_t *c) {
 static int run_http(const cfg_t *c) {
     ps3av_text(0, ""); ps3av_text(1, ""); ps3av_text(2, "");
     for (;;) {
-        int st = 0; int s = ot_http_get(c->host, c->port, "/live.ts", &st);
+        /* El servidor de IPTV solo responde bajo «/<token>/»; antes se pedía «/live.ts» a secas y siempre daba 404 (HTTP != 200). */
+        char url[96]; snprintf(url, sizeof url, "%s%s/live.ts", c->path[0] == '/' || !c->path[0] ? "" : "/", c->path);
+        int st = 0; int s = ot_http_get(c->host, c->port, url, &st);
         if (s < 0) { ps3av_message("Sin conexion HTTP con el telefono; reintentando (START = salir)"); for (int i = 0; i < 20; i++) { if (ps3av_poll_buttons() & PS3AV_BTN_START) return 0; usleep(100000); } continue; }
         ps3av_reset_stream(); ot_ts_init(&g_ts, on_unit, NULL);
         static uint8_t buf[65536 + 188]; size_t have = 0; long r;

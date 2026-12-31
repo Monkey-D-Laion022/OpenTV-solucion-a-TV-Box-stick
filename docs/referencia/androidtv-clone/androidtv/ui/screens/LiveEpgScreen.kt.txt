@@ -1,0 +1,183 @@
+package com.clone.androidtv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.data.TvLauncherViewModel
+import com.clone.androidtv.ui.theme.*
+
+@Composable
+fun LiveEpgScreen(
+    viewModel: TvLauncherViewModel,
+    modifier: Modifier = Modifier
+) {
+    // Scroll horizontal sincronizado entre la regla de horas y todas las filas del EPG
+    val horizontalEpgScroll = rememberScrollState()
+    val timeLabels = listOf("20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30")
+    val unitWidth = 96.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TvBackgroundDark)
+            .padding(top = 8.dp)
+    ) {
+        Text(
+            text = "Guía de TV en directo · Toca un programa para sintonizar",
+            color = TvTextSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        // Cabecera de horarios
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.width(112.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = "CANAL",
+                    color = TvTextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Row(modifier = Modifier.horizontalScroll(horizontalEpgScroll)) {
+                timeLabels.forEach { label ->
+                    Box(modifier = Modifier.width(unitWidth)) {
+                        Text(
+                            text = label,
+                            color = TvTextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Filas de canales + bloques de programación
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(viewModel.epgChannels, key = { it.id }) { channel ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Columna fija de canal
+                    Column(
+                        modifier = Modifier
+                            .width(112.dp)
+                            .height(68.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(TvCardBackground)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = channel.number,
+                            color = channel.badgeColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = channel.name,
+                            color = TvTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    // Bloques de programas con scroll horizontal sincronizado
+                    Row(
+                        modifier = Modifier.horizontalScroll(horizontalEpgScroll),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        channel.slots.forEach { slot ->
+                            val slotWidth = unitWidth * slot.durationUnits
+                            Column(
+                                modifier = Modifier
+                                    .width(slotWidth)
+                                    .height(68.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (slot.isCurrent) TvCardElevated else TvCardBackground)
+                                    .then(
+                                        if (slot.isCurrent) Modifier.border(
+                                            1.dp,
+                                            TvAccentBlue,
+                                            RoundedCornerShape(10.dp)
+                                        ) else Modifier
+                                    )
+                                    .clickable { viewModel.startEpgPlayback(channel, slot) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (slot.isCurrent) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(TvLiveRed)
+                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "AHORA",
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = slot.title,
+                                        color = TvTextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = slot.timeRange,
+                                    color = TvTextMuted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

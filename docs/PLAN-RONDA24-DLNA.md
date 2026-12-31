@@ -47,3 +47,17 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 - Hipótesis (NO confirmada): Wi‑Fi Direct y la conexión al router comparten la radio del teléfono (router a −85 dBm); `send()` UDP se bloquea durante esos huecos y el codificador acumula cola.
 - Cambios (solo Miracast; IPTV/DLNA/PS3 intactos): (1) telemetría: envíos UDP lentos (≥10 ms) y el peor, pedidos M7 de cuadro clave del TV y cuántos se atienden; (2) los pedidos de cuadro clave se atienden como máximo uno cada 1,5 s (evita ráfagas de cuadros clave en cascada); (3) aviso en pantalla: desconectar el Wi‑Fi del router durante Miracast.
 - Sin tocar bitrate ni pacing RTP hasta ver esas mediciones.
+
+## Ronda 33 (2026-12-26) — Miracast: cierre de etapa (solo código WFD)
+- M4 declara como «nativo» el modo realmente elegido (antes 00 = 640x480p60). Hipótesis para el «720p 50 Hz» del OSD del LG; NO verificado: si sigue en 50 Hz, es del OSD/región del televisor.
+- 1080p60 forzado: bitrate limitado a 6 Mbit/s solo en el camino WFD (el preset compartido con IPTV no se toca).
+- Si la captura termina (pantalla apagada/bloqueada, tubería caída), se cierra la sesión Miracast con aviso en vez de quedar sin video.
+- La pantalla de Miracast mantiene la pantalla encendida mientras dura la sesión.
+- IPTV, DLNA, PS3 y archivos compartidos (FramePump, CapturePipeline, IptvPreset) sin cambios.
+
+## Ronda 34 (2026-12-26) — PS3: variantes (ver docs/PS3-VARIANTES.md)
+- PKG 6.10.7 (SFO 06.21): el modo HTTP (△) pedía `/live.ts` sin el código del servidor IPTV (404); ahora usa `path=` de opentv.cfg (por defecto `/tv`).
+- Plugin Movian en `receivers/ps3/movian-plugin/opentv/`; guía de prueba DLNA contra «Movian Media Center».
+- Sin cambios en Android.
+
+## Ronda 35 (2026-12-30) — base 33+34, app 6.10.19; ambos homes siguen; clon archivado (ver docs/HOME-UNIFICADO.md)

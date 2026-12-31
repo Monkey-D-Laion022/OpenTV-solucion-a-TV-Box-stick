@@ -1,0 +1,149 @@
+package com.clone.androidtv.model
+
+import androidx.compose.ui.graphics.Color
+
+enum class HomeTab(val title: String) {
+    HOME("Inicio"),
+    DISCOVER("Descubrir"),
+    LIVE("En directo"),
+    APPS("Aplicaciones"),
+    LIBRARY("Biblioteca")
+}
+
+enum class AspectType {
+    LANDSCAPE_16_9,
+    POSTER_2_3,
+    SQUARE_1_1
+}
+
+data class TvApp(
+    val id: String,
+    val name: String,
+    val packageName: String,
+    val category: String,
+    val isGame: Boolean = false,
+    val isFavorite: Boolean = true,
+    val bannerColorStart: Color,
+    val bannerColorEnd: Color,
+    val shortBadge: String,
+    val description: String = ""
+)
+
+data class CastMember(
+    val name: String,
+    val role: String
+)
+
+data class ProgramItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val providerName: String,
+    val genre: String,
+    val year: Int,
+    val durationMinutes: Int,
+    val rating: Float,
+    val ageRating: String,
+    val synopsis: String,
+    val isLive: Boolean = false,
+    val progressFraction: Float = 0f,
+    val aspectType: AspectType = AspectType.LANDSCAPE_16_9,
+    val accentStart: Color,
+    val accentEnd: Color,
+    val inWatchlist: Boolean = false,
+    val isPurchasedOrRented: Boolean = false,
+    val cast: List<CastMember> = emptyList(),
+    val videoUrl: String = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+)
+
+data class InstalledAppInfo(
+    val packageName: String,
+    val label: String,
+    val iconBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
+)
+
+data class ChannelRow(
+    val id: String,
+    val title: String,
+    val providerBadge: String,
+    val accentColor: Color,
+    val enabled: Boolean = true,
+    val isWatchNext: Boolean = false,
+    val programs: List<ProgramItem>
+)
+
+data class CarouselSlide(
+    val id: String,
+    val eyebrow: String,
+    val title: String,
+    val description: String,
+    val ctaLabel: String,
+    val secondaryLabel: String,
+    val isSponsored: Boolean = false,
+    val accentStart: Color,
+    val accentEnd: Color,
+    val linkedProgramId: String
+)
+
+data class EpgSlot(
+    val id: String,
+    val title: String,
+    val timeRange: String,
+    val durationUnits: Int,
+    val isCurrent: Boolean = false,
+    val description: String
+)
+
+data class EpgChannel(
+    val id: String,
+    val number: String,
+    val name: String,
+    val badgeColor: Color,
+    val slots: List<EpgSlot>
+)
+
+data class TvInputSource(
+    val id: String,
+    val label: String,
+    val detail: String,
+    val isConnected: Boolean,
+    val isActive: Boolean
+)
+
+data class TvNotification(
+    val id: String,
+    val title: String,
+    val body: String,
+    val timestamp: String,
+    val isCritical: Boolean = false
+)
+
+data class UserAccount(
+    val id: String,
+    val name: String,
+    val email: String,
+    val avatarColor: Color,
+    val isKidsProfile: Boolean = false
+)
+
+data class HomeSettings(
+    val enableVideoPreviews: Boolean = true,
+    val enableAudioPreviews: Boolean = false,
+    val showWatchNext: Boolean = true,
+    val showPersonalizedRecommendations: Boolean = true
+)
+
+sealed class ActiveSheet {
+    data object None : ActiveSheet()
+    data object Search : ActiveSheet()
+    data object Inputs : ActiveSheet()
+    data object Notifications : ActiveSheet()
+    data object Settings : ActiveSheet()
+    data object Accounts : ActiveSheet()
+    data object FavoriteAppsSelector : ActiveSheet()
+    data object WhyThisAd : ActiveSheet()
+    data object Licenses : ActiveSheet()
+    data object Onboarding : ActiveSheet()
+    data object Tutorial : ActiveSheet()
+    data object QrCodeInfo : ActiveSheet()
+}

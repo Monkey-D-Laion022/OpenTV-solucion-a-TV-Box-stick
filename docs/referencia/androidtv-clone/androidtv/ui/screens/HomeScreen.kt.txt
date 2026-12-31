@@ -1,0 +1,119 @@
+package com.clone.androidtv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.data.TvLauncherViewModel
+import com.clone.androidtv.model.ActiveSheet
+import com.clone.androidtv.ui.components.ChannelRowSection
+import com.clone.androidtv.ui.components.FavoriteAppsRow
+import com.clone.androidtv.ui.components.FeaturedCarousel
+import com.clone.androidtv.ui.theme.*
+
+@Composable
+fun HomeScreen(
+    viewModel: TvLauncherViewModel,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val visibleChannels = viewModel.channels.filter { channel ->
+        channel.enabled && (!channel.isWatchNext || viewModel.homeSettings.showWatchNext)
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TvBackgroundDark),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        item(key = "featured_carousel") {
+            FeaturedCarousel(
+                slides = viewModel.carouselSlides,
+                onPrimaryAction = { slide ->
+                    val prog = viewModel.allPrograms.firstOrNull { it.id == slide.linkedProgramId }
+                    if (prog != null) viewModel.startPlayback(prog)
+                },
+                onSecondaryAction = { slide ->
+                    val prog = viewModel.allPrograms.firstOrNull { it.id == slide.linkedProgramId }
+                    if (prog != null) viewModel.openEntityDetails(prog)
+                },
+                onWhyThisAd = { viewModel.openSheet(ActiveSheet.WhyThisAd) }
+            )
+        }
+
+        item(key = "favorite_apps_row") {
+            FavoriteAppsRow(
+                favoriteApps = viewModel.favoriteApps,
+                onOpenApp = { app ->
+                    if (!com.clone.androidtv.data.DeviceAppsManager.launchApp(context, app.packageName)) {
+                        viewModel.showBanner("${app.name} no está instalada en este teléfono (${app.packageName})")
+                    }
+                },
+                onAddFavoriteClick = { viewModel.openSheet(ActiveSheet.FavoriteAppsSelector) },
+                onMoveApp = { appId, delta -> viewModel.moveFavoriteApp(appId, delta) },
+                onRemoveFavorite = { appId -> viewModel.toggleFavoriteApp(appId) }
+            )
+        }
+
+        itemsIndexed(visibleChannels, key = { _, ch -> ch.id }) { index, channel ->
+            ChannelRowSection(
+                channel = channel,
+                canMoveUp = index > 0,
+                canMoveDown = index < visibleChannels.lastIndex,
+                onProgramClick = { prog -> viewModel.openEntityDetails(prog) },
+                onToggleWatchlist = { progId -> viewModel.toggleWatchlist(progId) },
+                onMoveChannel = { chId, delta -> viewModel.moveChannel(chId, delta) },
+                onHideChannel = { chId -> viewModel.toggleChannelEnabled(chId) }
+            )
+        }
+
+        // ConfigureChannelsRowView
+        item(key = "configure_channels_footer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(TvCardBackground)
+                    .clickable { viewModel.openSheet(ActiveSheet.Settings) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = null,
+                    tint = TvTextPrimary
+                )
+                Column {
+                    Text(
+                        text = "Personalizar canales",
+                        color = TvTextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Añade, ordena o quita canales en la pantalla de inicio",
+                        color = TvTextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}

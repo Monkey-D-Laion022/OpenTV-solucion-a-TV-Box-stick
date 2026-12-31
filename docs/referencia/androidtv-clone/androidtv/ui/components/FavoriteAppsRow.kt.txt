@@ -1,0 +1,233 @@
+package com.clone.androidtv.ui.components
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.model.TvApp
+import com.clone.androidtv.ui.theme.*
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FavoriteAppsRow(
+    favoriteApps: List<TvApp>,
+    onOpenApp: (TvApp) -> Unit,
+    onAddFavoriteClick: () -> Unit,
+    onMoveApp: (String, Int) -> Unit,
+    onRemoveFavorite: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var editingAppId by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Tus aplicaciones",
+                color = TvTextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (editingAppId != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(TvPillFocusedBg)
+                        .clickable { editingAppId = null }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Done,
+                        contentDescription = "Listo",
+                        tint = TvPillFocusedText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Listo", color = TvPillFocusedText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Text(
+                    text = "Mantén pulsado para ordenar",
+                    color = TvTextMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(favoriteApps, key = { _, app -> app.id }) { index, app ->
+                val isEditing = editingAppId == app.id
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(126.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(app.bannerColorStart, app.bannerColorEnd)
+                                )
+                            )
+                            .then(
+                                if (isEditing) Modifier.border(2.dp, TvPillFocusedBg, RoundedCornerShape(14.dp))
+                                else Modifier
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    if (editingAppId != null) editingAppId = null
+                                    else onOpenApp(app)
+                                },
+                                onLongClick = { editingAppId = app.id }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = app.shortBadge,
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+
+                        if (isEditing) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC000000))
+                                    .clickable {
+                                        onRemoveFavorite(app.id)
+                                        editingAppId = null
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Quitar",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    if (isEditing) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onMoveApp(app.id, -1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = "Mover izquierda",
+                                    tint = if (index > 0) TvTextPrimary else TvTextMuted
+                                )
+                            }
+                            Text(
+                                text = "Mover",
+                                color = TvTextSecondary,
+                                fontSize = 11.sp
+                            )
+                            IconButton(
+                                onClick = { onMoveApp(app.id, 1) },
+                                enabled = index < favoriteApps.lastIndex,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Mover derecha",
+                                    tint = if (index < favoriteApps.lastIndex) TvTextPrimary else TvTextMuted
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = app.name,
+                            color = TvTextSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // AddFavoriteAppCardView
+            item(key = "add_favorite_card") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(104.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(TvCardBackground)
+                            .clickable { onAddFavoriteClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Añadir favorita",
+                            tint = TvTextPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Añadir",
+                        color = TvTextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}

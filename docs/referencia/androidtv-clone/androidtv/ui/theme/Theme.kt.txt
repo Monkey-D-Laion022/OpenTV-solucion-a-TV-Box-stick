@@ -1,0 +1,27 @@
+package com.clone.androidtv.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+
+private val TvDarkColorScheme = darkColorScheme(
+    primary = TvAccentBlue,
+    onPrimary = TvPillFocusedText,
+    secondary = TvPillFocusedBg,
+    onSecondary = TvPillFocusedText,
+    background = TvBackgroundDark,
+    onBackground = TvTextPrimary,
+    surface = TvSurfaceApps,
+    onSurface = TvTextPrimary,
+    surfaceVariant = TvCardBackground,
+    onSurfaceVariant = TvTextSecondary,
+    error = TvLiveRed
+)
+
+@Composable
+fun AndroidTvCloneTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = TvDarkColorScheme,
+        content = content
+    )
+}

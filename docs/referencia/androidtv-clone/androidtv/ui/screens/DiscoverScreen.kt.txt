@@ -1,0 +1,178 @@
+package com.clone.androidtv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.data.TvLauncherViewModel
+import com.clone.androidtv.model.ActiveSheet
+import com.clone.androidtv.ui.theme.*
+
+@Composable
+fun DiscoverScreen(
+    viewModel: TvLauncherViewModel,
+    modifier: Modifier = Modifier
+) {
+    val genres = listOf("Todos", "Ciencia ficción", "Thriller", "Documental", "Drama", "Animación", "Comedia")
+    val filtered = viewModel.allPrograms.filter { prog ->
+        viewModel.selectedDiscoverGenre == "Todos" || prog.genre.equals(viewModel.selectedDiscoverGenre, ignoreCase = true)
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TvBackgroundDark),
+        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF1A365D), TvCardBackground)
+                        )
+                    )
+                    .clickable { viewModel.openSheet(ActiveSheet.Onboarding) }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = TvAccentBlue,
+                    modifier = Modifier.size(28.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Recomendaciones personalizadas",
+                        color = TvTextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Basadas en tus servicios activos y lo que viste recientemente.",
+                        color = TvTextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                genres.forEach { genre ->
+                    val selected = genre == viewModel.selectedDiscoverGenre
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) TvPillFocusedBg else TvPillUnfocusedBg)
+                            .clickable { viewModel.selectDiscoverGenre(genre) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = genre,
+                            color = if (selected) TvPillFocusedText else TvTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            // Grid adaptable táctil dentro de Discover
+            val rows = filtered.chunked(2)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                rows.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { program ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(TvCardBackground)
+                                    .clickable { viewModel.openEntityDetails(program) }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(106.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(program.accentStart, program.accentEnd)
+                                            )
+                                        )
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = program.providerName,
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0x66000000))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = program.title,
+                                        color = TvTextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${program.genre} · ★ ${program.rating}",
+                                        color = TvTextMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,226 @@
+package com.clone.androidtv.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.model.ActiveSheet
+import com.clone.androidtv.model.HomeTab
+import com.clone.androidtv.model.UserAccount
+import com.clone.androidtv.ui.theme.*
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun TvTopBar(
+    selectedTab: HomeTab,
+    notificationCount: Int,
+    activeAccount: UserAccount,
+    onSelectTab: (HomeTab) -> Unit,
+    onOpenSheet: (ActiveSheet) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(TvBackgroundDark)
+            .statusBarsPadding()
+            .padding(top = 8.dp, bottom = 6.dp)
+    ) {
+        // Fila superior: Search/Assistant, Indicadores de sistema, Reloj y Cuenta
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Botón de búsqueda y Asistente
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(TvPillUnfocusedBg)
+                        .clickable { onOpenSheet(ActiveSheet.Search) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "Buscar",
+                        tint = TvTextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Buscar",
+                        color = TvTextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                // Entradas (InputsPanelActivity)
+                IconButton(onClick = { onOpenSheet(ActiveSheet.Inputs) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Input,
+                        contentDescription = "Entradas",
+                        tint = TvTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Notificaciones con badge (NotificationsPanelButtonView)
+                Box {
+                    IconButton(onClick = { onOpenSheet(ActiveSheet.Notifications) }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Notificaciones",
+                            tint = TvTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (notificationCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(TvLiveRed),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = notificationCount.toString(),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Ajustes (HomeScreenSettingsActivity)
+                IconButton(onClick = { onOpenSheet(ActiveSheet.Settings) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Ajustes",
+                        tint = TvTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // Reloj (ClockView)
+                TvClockText()
+
+                Spacer(Modifier.width(8.dp))
+
+                // Avatar de cuenta (AccountParticleTopRowButton)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(activeAccount.avatarColor)
+                        .clickable { onOpenSheet(ActiveSheet.Accounts) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = activeAccount.name.take(1).uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Barra de pestañas táctil deslizable horizontalmente (TabsWidgetView)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeTab.entries.forEach { tab ->
+                val isSelected = tab == selectedTab
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) TvPillFocusedBg else Color.Transparent,
+                    label = "tabBg"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) TvPillFocusedText else TvTextSecondary,
+                    label = "tabText"
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(bgColor)
+                        .clickable { onSelectTab(tab) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = tab.title,
+                        color = textColor,
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvClockText() {
+    var timeString by remember { mutableStateOf(formatCurrentTime()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            timeString = formatCurrentTime()
+            delay(15_000L)
+        }
+    }
+    Text(
+        text = timeString,
+        color = TvTextSecondary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+private fun formatCurrentTime(): String {
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+}

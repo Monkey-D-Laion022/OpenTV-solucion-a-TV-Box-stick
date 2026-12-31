@@ -1,0 +1,251 @@
+package com.clone.androidtv.ui.components
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.model.AspectType
+import com.clone.androidtv.model.ChannelRow
+import com.clone.androidtv.model.ProgramItem
+import com.clone.androidtv.ui.theme.*
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChannelRowSection(
+    channel: ChannelRow,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onProgramClick: (ProgramItem) -> Unit,
+    onToggleWatchlist: (String) -> Unit,
+    onMoveChannel: (String, Int) -> Unit,
+    onHideChannel: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showChannelMenu by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(channel.accentColor)
+                )
+                Text(
+                    text = channel.title,
+                    color = TvTextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Box {
+                IconButton(
+                    onClick = { showChannelMenu = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Opciones del canal",
+                        tint = TvTextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showChannelMenu,
+                    onDismissRequest = { showChannelMenu = false }
+                ) {
+                    if (canMoveUp) {
+                        DropdownMenuItem(
+                            text = { Text("Subir canal") },
+                            leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },
+                            onClick = {
+                                showChannelMenu = false
+                                onMoveChannel(channel.id, -1)
+                            }
+                        )
+                    }
+                    if (canMoveDown) {
+                        DropdownMenuItem(
+                            text = { Text("Bajar canal") },
+                            leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) },
+                            onClick = {
+                                showChannelMenu = false
+                                onMoveChannel(channel.id, 1)
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Ocultar canal") },
+                        leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
+                        onClick = {
+                            showChannelMenu = false
+                            onHideChannel(channel.id)
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(channel.programs, key = { "${channel.id}_${it.id}" }) { program ->
+                var showCardMenu by remember { mutableStateOf(false) }
+                val cardWidth = when (program.aspectType) {
+                    AspectType.POSTER_2_3 -> 124.dp
+                    AspectType.SQUARE_1_1 -> 140.dp
+                    AspectType.LANDSCAPE_16_9 -> 208.dp
+                }
+                val cardHeight = when (program.aspectType) {
+                    AspectType.POSTER_2_3 -> 182.dp
+                    AspectType.SQUARE_1_1 -> 140.dp
+                    AspectType.LANDSCAPE_16_9 -> 118.dp
+                }
+
+                Box(modifier = Modifier.width(cardWidth)) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(cardHeight)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(program.accentStart, program.accentEnd)
+                                    )
+                                )
+                                .combinedClickable(
+                                    onClick = { onProgramClick(program) },
+                                    onLongClick = { showCardMenu = true }
+                                )
+                                .padding(10.dp)
+                        ) {
+                            if (program.isLive) {
+                                Text(
+                                    text = "EN DIRECTO",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(TvLiveRed)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = program.providerName,
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0x66000000))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+
+                            if (program.progressFraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(Color(0x55FFFFFF))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(program.progressFraction.coerceIn(0f, 1f))
+                                            .background(TvPillFocusedBg)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        Text(
+                            text = program.title,
+                            color = TvTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = program.subtitle,
+                            color = TvTextMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showCardMenu,
+                        onDismissRequest = { showCardMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(if (program.inWatchlist) "Quitar de Mi lista" else "Añadir a Mi lista")
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (program.inWatchlist) Icons.Outlined.BookmarkRemove
+                                    else Icons.Outlined.BookmarkAdd,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showCardMenu = false
+                                onToggleWatchlist(program.id)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ver detalles") },
+                            leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                            onClick = {
+                                showCardMenu = false
+                                onProgramClick(program)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,109 @@
+package com.clone.androidtv
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.clone.androidtv.data.TvLauncherViewModel
+import com.clone.androidtv.model.HomeTab
+import com.clone.androidtv.ui.components.TvTopBar
+import com.clone.androidtv.ui.screens.*
+import com.clone.androidtv.ui.sheets.TvActiveModalSheet
+import com.clone.androidtv.ui.theme.AndroidTvCloneTheme
+import com.clone.androidtv.ui.theme.TvBackgroundDark
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AndroidTvCloneTheme {
+                TvLauncherRoot()
+            }
+        }
+    }
+}
+
+@Composable
+fun TvLauncherRoot(
+    viewModel: TvLauncherViewModel = viewModel()
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel.statusBannerMessage) {
+        val msg = viewModel.statusBannerMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearBanner()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvBackgroundDark)
+    ) {
+        Scaffold(
+            containerColor = TvBackgroundDark,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TvTopBar(
+                    selectedTab = viewModel.selectedTab,
+                    notificationCount = viewModel.notifications.size,
+                    activeAccount = viewModel.activeAccount,
+                    onSelectTab = { viewModel.selectTab(it) },
+                    onOpenSheet = { viewModel.openSheet(it) }
+                )
+            }
+        ) { innerPadding ->
+            Crossfade(
+                targetState = viewModel.selectedTab,
+                modifier = Modifier.padding(innerPadding),
+                label = "tabTransition"
+            ) { tab ->
+                when (tab) {
+                    HomeTab.HOME -> HomeScreen(viewModel)
+                    HomeTab.DISCOVER -> DiscoverScreen(viewModel)
+                    HomeTab.LIVE -> LiveEpgScreen(viewModel)
+                    HomeTab.APPS -> AppsScreen(viewModel)
+                    HomeTab.LIBRARY -> LibraryScreen(viewModel)
+                }
+            }
+        }
+
+        // Pantalla de detalles de entidad (EntityDetailsActivity)
+        viewModel.selectedEntity?.let { entity ->
+            EntityDetailsScreen(
+                program = entity,
+                onBack = { viewModel.closeEntityDetails() },
+                onPlay = { prog -> viewModel.startPlayback(prog) },
+                onToggleWatchlist = { progId -> viewModel.toggleWatchlist(progId) }
+            )
+        }
+
+        // Reproductor a pantalla completa (FullScreenVideoPlayerActivity / FreeplayActivity)
+        viewModel.activePlayerProgram?.let { playerProgram ->
+            FullScreenPlayerScreen(
+                program = playerProgram,
+                onClose = { viewModel.closePlayer() }
+            )
+        }
+
+        // Hojas modales táctiles (Entradas, Notificaciones, Ajustes, Cuentas, Búsqueda, Favoritos)
+        TvActiveModalSheet(viewModel)
+    }
+}

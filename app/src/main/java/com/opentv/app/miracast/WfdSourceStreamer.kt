@@ -23,6 +23,8 @@ class WfdSourceStreamer(
     private val request: MirrorRequest,
     private val captureAudio: Boolean,
     private val onProblem: (String) -> Unit,
+    /** La captura terminó (pantalla apagada/bloqueada, permiso revocado o tubería caída): el llamador debe cerrar la sesión Miracast. */
+    private val onCaptureEnded: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -90,13 +92,16 @@ class WfdSourceStreamer(
             try {
                 val p = CapturePipeline(
                     appContext, request, choice.preset, captureAudio && choice.audio == WfdAudioChoice.AAC, sink,
-                    onProjectionStopped = { onProblem("Se terminó la captura de pantalla."); stop() },
+                    onProjectionStopped = { onProblem("Se terminó la captura de pantalla."); stop(); onCaptureEnded() },
                     usePump = true,
-                    onEnded = { reason: StopReason, why: String -> onProblem("Tubería detenida ($reason): $why"); stop() },
+                    onEnded = { reason: StopReason, why: String -> onProblem("Tubería detenida ($reason): $why"); stop(); onCaptureEnded() },
                     forceBaseline = true,
                 )
                 pipe = p
                 p.start()
+                // 1080p60 forzado: el LG no lo declara y el enlace P2P es débil; con 10 Mbit/s (picos de 17) la cola del codificador se disparaba. Se limita solo
+                // en este camino (WFD forzado); el preset compartido con IPTV no se toca.
+                if (choice.forced && choice.preset.width >= 1920 && choice.preset.fps >= 60) runCatching { p.setBitrate(WFD_FORCED_1080P60_BPS) }
                 startedAtMs = System.currentTimeMillis()
                 running = true
                 runCatching { solo.onStart(p.capturesSystemAudio) }
@@ -107,6 +112,8 @@ class WfdSourceStreamer(
             }
         }
     }
+
+    private companion object { const val WFD_FORCED_1080P60_BPS = 6_000_000 }
 
     @Volatile private var slowSends = 0; @Volatile private var slowestSendMs = 0L
     @Volatile private var idrRequests = 0; @Volatile private var idrServed = 0; @Volatile private var lastIdrMs = 0L

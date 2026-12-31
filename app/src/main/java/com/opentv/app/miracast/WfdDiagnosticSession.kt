@@ -66,6 +66,8 @@ class WfdDiagnosticSession(private val app: Application, private val scope: Coro
     private var clientSocket: Socket? = null
 
     @Volatile private var cancelRequested = false
+    /** La captura de pantalla terminó: se cierra la sesión en vez de dejarla «viva» sin video (ronda 33). */
+    @Volatile private var captureEnded = false
     /** Si hay captura concedida, tras M3 se continúa el protocolo y se transmite (Miracast completo). */
     @Volatile private var streamRequest: com.opentv.app.stream.MirrorRequest? = null
     @Volatile private var streamAudio = false
@@ -94,6 +96,7 @@ class WfdDiagnosticSession(private val app: Application, private val scope: Coro
         if (_ui.value.running) return
         startedAt = SystemClock.elapsedRealtime()
         cancelRequested = false
+        captureEnded = false
         groupHandled = false
         ownsGroup = false
         retries = 0
@@ -519,7 +522,7 @@ class WfdDiagnosticSession(private val app: Application, private val scope: Coro
                         val req = streamRequest
                         val remote = client.inetAddress
                         if (req != null && remote != null) {
-                            val st = WfdSourceStreamer(app, req, streamAudio) { why -> log(why); step(WfdPhase.STREAM, StepOutcome.FAILED, why) }
+                            val st = WfdSourceStreamer(app, req, streamAudio, { why -> log(why); step(WfdPhase.STREAM, StepOutcome.FAILED, why) }, { captureEnded = true })
                             streamer = st
                             st.start(remote, a.clientPort, a.choice)
                             streaming = true
@@ -587,7 +590,7 @@ class WfdDiagnosticSession(private val app: Application, private val scope: Coro
                 }
             }
 
-            while (!cancelRequested && (!m3Done || (flow != null && !flowEnded)) && (streaming || SystemClock.elapsedRealtime() < deadline)) {
+            while (!cancelRequested && !captureEnded && (!m3Done || (flow != null && !flowEnded)) && (streaming || SystemClock.elapsedRealtime() < deadline)) {
                 val st = streamer
                 if (streaming && st != null && SystemClock.elapsedRealtime() - lastRtpLog > 5000) { lastRtpLog = SystemClock.elapsedRealtime(); log(st.summary()) }
                 val fl = flow
@@ -621,6 +624,7 @@ class WfdDiagnosticSession(private val app: Application, private val scope: Coro
         }
 
         streamer?.stop(); streamer = null
+        if (captureEnded) log("Se cerró la sesión Miracast porque terminó la captura de pantalla (¿se apagó o bloqueó la pantalla?). Volvé a transmitir.")
         if (cancelRequested) return
         // Fases que no llegaron a completarse: se registra por qué.
         val reason = if (closedByTv) StepOutcome.FAILED else StepOutcome.TIMEOUT

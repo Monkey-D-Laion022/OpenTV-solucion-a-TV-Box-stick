@@ -126,7 +126,10 @@ object WfdSourceRtsp {
         val cea = if (c.mode.table == WfdTable.CEA) 1L shl c.mode.bit else 0L
         val hh = if (c.mode.table == WfdTable.HH) 1L shl c.mode.bit else 0L
         val vesa = if (c.mode.table == WfdTable.VESA) 1L shl c.mode.bit else 0L
-        val body = "wfd_video_formats: 00 00 %02x %02x %08x %08x %08x 00 0000 0000 00 none none\r\n".format(c.profileBit, c.levelBit, cea, vesa, hh) +
+        // Campo «nativo» (ronda 33): bits 0-2 = tabla (0 CEA, 1 VESA, 2 HH), bits 3-7 = índice del modo. Antes iba siempre en 00 (= 640x480p60 de la tabla CEA),
+        // que no coincide con el modo elegido; el LG mostraba «720p 50 Hz» para un 720p60. Se declara como nativo el modo que realmente se transmite.
+        val native = (c.mode.bit shl 3) or when (c.mode.table) { WfdTable.CEA -> 0; WfdTable.VESA -> 1; WfdTable.HH -> 2 }
+        val body = "wfd_video_formats: %02x 00 %02x %02x %08x %08x %08x 00 0000 0000 00 none none\r\n".format(native, c.profileBit, c.levelBit, cea, vesa, hh) +
             "wfd_audio_codecs: ${c.audio.m4Value}\r\n" +
             "wfd_presentation_URL: ${presentationUrl(localIp)} none\r\n" +
             "wfd_client_rtp_ports: RTP/AVP/UDP;unicast $rtpPort 0 mode=play\r\n"

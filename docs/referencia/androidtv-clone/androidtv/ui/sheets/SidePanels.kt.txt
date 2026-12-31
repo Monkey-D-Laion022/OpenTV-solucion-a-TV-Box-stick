@@ -1,0 +1,527 @@
+package com.clone.androidtv.ui.sheets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.clone.androidtv.data.TvLauncherViewModel
+import com.clone.androidtv.model.ActiveSheet
+import com.clone.androidtv.ui.theme.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TvActiveModalSheet(
+    viewModel: TvLauncherViewModel
+) {
+    val sheet = viewModel.activeSheet
+    if (sheet is ActiveSheet.None) return
+
+    ModalBottomSheet(
+        onDismissRequest = { viewModel.closeSheet() },
+        containerColor = TvSurfaceApps,
+        contentColor = TvTextPrimary
+    ) {
+        when (sheet) {
+            ActiveSheet.Search -> SearchSheetContent(viewModel)
+            ActiveSheet.Inputs -> InputsSheetContent(viewModel)
+            ActiveSheet.Notifications -> NotificationsSheetContent(viewModel)
+            ActiveSheet.Settings -> SettingsSheetContent(viewModel)
+            ActiveSheet.Accounts -> AccountsSheetContent(viewModel)
+            ActiveSheet.FavoriteAppsSelector -> FavoriteSelectorSheetContent(viewModel)
+            ActiveSheet.WhyThisAd -> InfoSheetContent(
+                title = "¿Por qué este anuncio?",
+                body = "Esta recomendación destacada se muestra según tu región, idioma y servicios disponibles en Android TV.",
+                onClose = { viewModel.closeSheet() }
+            )
+            ActiveSheet.Licenses -> InfoSheetContent(
+                title = "Licencias de código abierto",
+                body = "Clon táctil en Kotlin y Jetpack Compose inspirado en Android TV Home (com.google.android.tvlauncher). Incluye Material 3, AndroidX Core, Lifecycle y Media3 ExoPlayer.",
+                onClose = { viewModel.closeSheet() }
+            )
+            ActiveSheet.Onboarding -> OnboardingSheetContent(viewModel)
+            ActiveSheet.Tutorial -> TutorialSheetContent(viewModel)
+            ActiveSheet.QrCodeInfo -> QrCodeSheetContent(viewModel)
+            ActiveSheet.None -> Unit
+        }
+    }
+}
+
+@Composable
+private fun SearchSheetContent(viewModel: TvLauncherViewModel) {
+    val query = viewModel.searchQuery.trim()
+    val matchingApps = viewModel.apps.filter {
+        query.isEmpty() || it.name.contains(query, ignoreCase = true)
+    }
+    val matchingPrograms = viewModel.allPrograms.filter {
+        query.isEmpty() || it.title.contains(query, ignoreCase = true) || it.genre.contains(query, ignoreCase = true)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedTextField(
+            value = viewModel.searchQuery,
+            onValueChange = { viewModel.updateSearchQuery(it) },
+            placeholder = { Text("Buscar películas, series o aplicaciones…") },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(50)
+        )
+
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 380.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (matchingApps.isNotEmpty()) {
+                item {
+                    Text("Aplicaciones", color = TvTextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                items(matchingApps.take(4), key = { "sa_${it.id}" }) { app ->
+                    ListItem(
+                        headlineContent = { Text(app.name, color = TvTextPrimary) },
+                        supportingContent = { Text(app.category, color = TvTextMuted) },
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(app.bannerColorStart),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(app.shortBadge, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = TvCardBackground),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                viewModel.closeSheet()
+                                viewModel.showBanner("Abriendo ${app.name}")
+                            }
+                    )
+                }
+            }
+
+            if (matchingPrograms.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Contenido", color = TvTextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                items(matchingPrograms.take(6), key = { "sp_${it.id}" }) { prog ->
+                    ListItem(
+                        headlineContent = { Text(prog.title, color = TvTextPrimary) },
+                        supportingContent = { Text("${prog.providerName} · ${prog.genre}", color = TvTextMuted) },
+                        colors = ListItemDefaults.colors(containerColor = TvCardBackground),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                viewModel.closeSheet()
+                                viewModel.openEntityDetails(prog)
+                            }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun InputsSheetContent(viewModel: TvLauncherViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Entradas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        viewModel.inputs.forEach { input ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (input.isActive) TvCardElevated else TvCardBackground)
+                    .clickable { viewModel.selectInput(input.id) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(input.label, color = TvTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(input.detail, color = if (input.isConnected) TvTextSecondary else TvTextMuted, fontSize = 12.sp)
+                }
+                if (input.isActive) {
+                    Icon(Icons.Outlined.CheckCircle, contentDescription = "Activa", tint = TvAccentBlue)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun NotificationsSheetContent(viewModel: TvLauncherViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Notificaciones", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (viewModel.notifications.isNotEmpty()) {
+                TextButton(onClick = { viewModel.clearAllNotifications() }) {
+                    Text("Borrar todo")
+                }
+            }
+        }
+        if (viewModel.notifications.isEmpty()) {
+            Text("No tienes notificaciones nuevas.", color = TvTextMuted, fontSize = 14.sp)
+        } else {
+            viewModel.notifications.forEach { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TvCardBackground)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(item.title, color = TvTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(item.body, color = TvTextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(item.timestamp, color = TvTextMuted, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = { viewModel.dismissNotification(item.id) }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Descartar", tint = TvTextMuted)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SettingsSheetContent(viewModel: TvLauncherViewModel) {
+    val settings = viewModel.homeSettings
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 480.dp)
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("Ajustes de pantalla de inicio", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        item {
+            SettingToggleRow(
+                title = "Vistas previas de vídeo",
+                checked = settings.enableVideoPreviews,
+                onCheckedChange = { enabled ->
+                    viewModel.updateSettings { it.copy(enableVideoPreviews = enabled) }
+                }
+            )
+        }
+        item {
+            SettingToggleRow(
+                title = "Vistas previas de audio",
+                checked = settings.enableAudioPreviews,
+                onCheckedChange = { enabled ->
+                    viewModel.updateSettings { it.copy(enableAudioPreviews = enabled) }
+                }
+            )
+        }
+        item {
+            SettingToggleRow(
+                title = "Mostrar fila Seguir viendo",
+                checked = settings.showWatchNext,
+                onCheckedChange = { enabled ->
+                    viewModel.updateSettings { it.copy(showWatchNext = enabled) }
+                }
+            )
+        }
+        item {
+            Spacer(Modifier.height(6.dp))
+            Text("Canales visibles en Inicio", color = TvTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        items(viewModel.channels, key = { "set_${it.id}" }) { ch ->
+            SettingToggleRow(
+                title = ch.title,
+                checked = ch.enabled,
+                onCheckedChange = { viewModel.toggleChannelEnabled(ch.id) }
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { viewModel.openSheet(ActiveSheet.Tutorial) }) {
+                    Text("Tutorial")
+                }
+                TextButton(onClick = { viewModel.openSheet(ActiveSheet.QrCodeInfo) }) {
+                    Text("Código QR")
+                }
+                TextButton(onClick = { viewModel.openSheet(ActiveSheet.Licenses) }) {
+                    Text("Licencias")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingSheetContent(viewModel: TvLauncherViewModel) {
+    val services = listOf("Prime Video", "Netflix", "Disney+", "YouTube", "Google TV Freeplay")
+    val selected = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateMapOf(
+            "Prime Video" to true,
+            "Netflix" to true,
+            "Disney+" to false,
+            "YouTube" to true,
+            "Google TV Freeplay" to true
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Configurar recomendaciones personalizadas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Elige los servicios que más usas para ver series y películas y obtener recomendaciones a medida.",
+            color = TvTextSecondary,
+            fontSize = 13.sp
+        )
+        services.forEach { svc ->
+            SettingToggleRow(
+                title = svc,
+                checked = selected[svc] == true,
+                onCheckedChange = { selected[svc] = it }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = { viewModel.openSheet(ActiveSheet.Tutorial) }) {
+                Text("Más información")
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    viewModel.closeSheet()
+                    viewModel.showBanner("Servicios de recomendación actualizados")
+                },
+                shape = RoundedCornerShape(50)
+            ) {
+                Text("Listo")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TutorialSheetContent(viewModel: TvLauncherViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Tutorial sobre las nuevas funciones", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "• Pestañas superiores: desliza horizontalmente entre Inicio, Descubrir, En directo, Aplicaciones y Biblioteca.\n" +
+                "• Toque largo: mantén pulsadas tus apps favoritas o tarjetas de contenido para reordenar o añadir a Mi lista.\n" +
+                "• Reproductor táctil: toca para ver controles y haz doble toque a izquierda o derecha para saltar 10s.",
+            color = TvTextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 20.sp
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = { viewModel.closeSheet() }, shape = RoundedCornerShape(50)) {
+                Text("Continuar")
+            }
+        }
+    }
+}
+
+@Composable
+private fun QrCodeSheetContent(viewModel: TvLauncherViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Vincular dispositivo con código QR", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Box(
+            modifier = Modifier
+                .size(140.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.QrCode2,
+                contentDescription = "Código QR",
+                tint = Color.Black,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Text(
+            "Escanea este código desde la app móvil de Google TV para sincronizar tu cuenta y usar el teléfono como control remoto.",
+            color = TvTextSecondary,
+            fontSize = 13.sp
+        )
+        Button(onClick = { viewModel.closeSheet() }, shape = RoundedCornerShape(50)) {
+            Text("Cerrar")
+        }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TvCardBackground)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = TvTextPrimary, fontSize = 14.sp)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun AccountsSheetContent(viewModel: TvLauncherViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Cuentas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        viewModel.accounts.forEach { acc ->
+            val selected = acc.id == viewModel.activeAccountId
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) TvCardElevated else TvCardBackground)
+                    .clickable { viewModel.switchAccount(acc.id) }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(acc.avatarColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(acc.name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(acc.name, color = TvTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(acc.email, color = TvTextMuted, fontSize = 12.sp)
+                }
+                if (selected) {
+                    Icon(Icons.Outlined.CheckCircle, null, tint = TvAccentBlue)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun FavoriteSelectorSheetContent(viewModel: TvLauncherViewModel) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 420.dp)
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Text("Seleccionar aplicaciones favoritas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        items(viewModel.apps, key = { "favsel_${it.id}" }) { app ->
+            SettingToggleRow(
+                title = app.name,
+                checked = app.isFavorite,
+                onCheckedChange = { viewModel.toggleFavoriteApp(app.id) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoSheetContent(
+    title: String,
+    body: String,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(body, color = TvTextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+        Button(
+            onClick = onClose,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Entendido")
+        }
+    }
+}

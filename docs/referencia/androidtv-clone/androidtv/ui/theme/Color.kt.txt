@@ -1,0 +1,21 @@
+package com.clone.androidtv.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Colores extraídos directamente de base.apk (com.google.android.tvlauncher)
+val TvBackgroundDark = Color(0xFF0F0F0F)
+val TvSurfaceApps = Color(0xFF202124)
+val TvCardBackground = Color(0xFF212121)
+val TvCardElevated = Color(0xFF2A2B2E)
+val TvAppBannerBg = Color(0xFF2F3F4F)
+val TvAppsRowAccent = Color(0xFFE4332D)
+val TvAccentBlue = Color(0xFF10A0E4)
+val TvPillFocusedBg = Color(0xFFE8EAED)
+val TvPillFocusedText = Color(0xFF202124)
+val TvPillUnfocusedBg = Color(0x1AE8EAED)
+val TvTextPrimary = Color(0xFFE8EAED)
+val TvTextSecondary = Color(0xB5E8EAED)
+val TvTextMuted = Color(0x80E8EAED)
+val TvDivider = Color(0x26FFFFFF)
+val TvLiveRed = Color(0xFFD93025)
+val TvSuccessGreen = Color(0xFF1D873B)
