@@ -17,3 +17,9 @@ Siguen los DOS homes en el build (v3 «prueba» y Home 2). La unificación es un
 - Seguir viendo NO ve lo que se mira en otras apps (Netflix, etc.): eso necesita el servicio de notificaciones del v3 (pendiente de portar).
 - El player del home usa HLS/DASH solo si el módulo está en el APK (lo está por :app).
 - Clon táctil AndroidTV archivado en docs/referencia (no se compila).
+
+## Ronda 37 (app 6.12.0)
+- **Dos micrófonos**: el de la barra = asistente (ejecuta comandos); el del buscador = dictado (solo escribe el texto en la búsqueda). Ruta nueva `dictate`.
+- **Los tres homes dentro de la app**: cartel de bienvenida al primer uso (Legacy / Home 2 / Home 3). Se cambia en Ajustes > Sistema (Legacy), en Ajustes > Sistema > «Cambiar de home» (Home 2). Un solo ícono: Home 2 y Home 3 ya no tienen ícono propio.
+- El home elegido se abre al tocar el ícono o el botón Inicio; los accesos internos de los homes (IPTV, Conexiones…) siguen abriendo la pantalla pedida sin rebotar.
+- Home 2 depende de `withNova=true` (viene activado); sin él, el cartel lo marca «No incluido».

@@ -34,6 +34,7 @@ import com.opentv.app.navigation.Routes
 import com.opentv.app.ui.components.FocusableSurface
 import com.opentv.app.ui.components.InfoRow
 import com.opentv.app.ui.components.TvButton
+import com.opentv.app.HomeChoice
 import com.opentv.app.ui.components.TvListItem
 import com.opentv.app.ui.device.rememberDeviceInfo
 import com.opentv.app.ui.shell.NavCatalog
@@ -186,6 +187,11 @@ private fun SystemPane(onNavigate: (String) -> Unit, onGoDiagnostics: () -> Unit
         "Mantener 60 fps: " + if (hold) "activado" else "desactivado",
         "Nunca baja a 30 fps por carga del teléfono; si no alcanza, habrá tirones en vez de una bajada. Vale desde la próxima transmisión.",
         onClick = { hold = !hold; FpsPolicy.set(ctx, hold) },
+    )
+    TvListItem(
+        "Pantalla de inicio: " + HomeChoice.label(HomeChoice.get(ctx) ?: HomeChoice.LEGACY),
+        "Elegir entre Legacy, Home 2 y Home 3",
+        onClick = { runCatching { ctx.startActivity(HomeChoice.chooserIntent(ctx)) } },
     )
     TvListItem("Herramientas", "Funciones avanzadas: reproducir un enlace directo", onClick = { onNavigate(Routes.TOOLS) })
     TvListItem("Diagnósticos", "Medición de captura, Wi-Fi Direct, Wi-Fi Display, Shizuku y dispositivo", onClick = onGoDiagnostics)

@@ -145,7 +145,7 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
     val unread = if (prefs.dndEnabled) 0 else notifications.count { !it.read }
     val visibleNotifications = if (prefs.notificationsEnabled) notifications else emptyList()
 
-    val immersive = route == Routes.PLAYER || route == Routes.VOICE || route == Routes.NOTIFICATIONS
+    val immersive = route == Routes.PLAYER || route == Routes.VOICE || route == Routes.DICTATE || route == Routes.NOTIFICATIONS
     val isDefaultLauncher = remember(route) { viewModel.isDefaultLauncher() }
 
     val voiceCatalog = remember(allApps, viewModel.liveChannels, viewModel.continueWatching) {
@@ -270,8 +270,9 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
             null
         }
         is VoiceAction.Search -> {
+            val dictating = navController.currentDestination?.route == Routes.DICTATE
             navController.navigate(Routes.search(action.query)) {
-                popUpTo(Routes.VOICE) { inclusive = true }
+                popUpTo(if (dictating) Routes.SEARCH else Routes.VOICE) { inclusive = true }
             }
             null
         }
@@ -443,6 +444,19 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                         )
                     }
 
+                    composable(Routes.DICTATE) {
+                        BackHandler(onBack = { navController.popBackStack() })
+                        VoiceScreen(
+                            language = prefs.voiceLanguage,
+                            catalog = voiceCatalog,
+                            onAction = { action -> executeVoice(action) },
+                            onClose = {
+                                if (!navController.popBackStack()) navigateTop(Routes.HOME)
+                            },
+                            dictation = true,
+                        )
+                    }
+
                     composable(Routes.VOICE) {
                         BackHandler(onBack = { navController.popBackStack() })
                         VoiceScreen(
@@ -472,7 +486,7 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                                 if (!viewModel.launchApp(app)) toast("No se pudo abrir ${app.label}")
                             },
                             onMediaClick = { media -> playOrDetails(media) },
-                            onVoice = { openVoice() },
+                            onVoice = { navController.navigate(Routes.DICTATE) },
                             onBack = {
                                 if (!navController.popBackStack()) navigateTop(Routes.HOME)
                             },

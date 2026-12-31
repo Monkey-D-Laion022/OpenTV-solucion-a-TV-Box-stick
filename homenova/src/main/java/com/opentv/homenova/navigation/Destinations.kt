@@ -24,6 +24,8 @@ object Routes {
     const val NOTIFICATIONS = "notifications"
     const val SETTINGS = "settings"
     const val VOICE = "voice"
+    /** Dictado para el buscador: transcribe y rellena la búsqueda, sin ejecutar comandos del asistente. */
+    const val DICTATE = "dictate"
     const val SEARCH = "search?q={q}"
     const val PLAYER = "player/{mediaId}"
 

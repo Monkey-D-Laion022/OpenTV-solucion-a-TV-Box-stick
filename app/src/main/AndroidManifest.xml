@@ -101,16 +101,10 @@
         <activity
             android:name="com.opentv.home.OpenTvHomeActivity"
             android:exported="true"
-            android:label="OpenTV Home (prueba)"
+            android:label="OpenTV Home 3"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|uiMode"
             android:screenOrientation="sensorLandscape"
-            android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:launchMode="singleTask" />
 
         <!-- Shizuku entrega su conexión a la app a través de este proveedor. -->
         <provider

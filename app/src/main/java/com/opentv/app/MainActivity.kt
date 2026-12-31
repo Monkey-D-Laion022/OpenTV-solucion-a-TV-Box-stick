@@ -7,6 +7,9 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -24,6 +27,19 @@ class MainActivity : ComponentActivity() {
     /** Pedidos de abrir una pantalla concreta (extra [RouteRequest.EXTRA]); lo usa el Home 2 de prueba. */
     private val routeRequests = MutableStateFlow(RouteRequest(0, null))
 
+    /** Cartel de elección de home (primer uso o pedido desde Ajustes). */
+    private var chooserVisible by mutableStateOf(false)
+    private var chooserFirstTime by mutableStateOf(false)
+
+    /** Se abrió otro home en lugar de esta pantalla: no hay que cortar la proyección al cerrarse esta Activity. */
+    private var redirected = false
+
+    /** Solo el toque al ícono o el botón Inicio (no los accesos internos de los homes, que traen una ruta) llevan al home elegido. */
+    private fun wantsChosenHome(intent: Intent?): Boolean {
+        if (intent == null || intent.getStringExtra(RouteRequest.EXTRA) != null) return false
+        return intent.hasCategory(Intent.CATEGORY_LAUNCHER) || intent.hasCategory(Intent.CATEGORY_HOME)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -38,16 +54,50 @@ class MainActivity : ComponentActivity() {
         // Un centro multimedia conectado a un TV no debe apagar la pantalla mientras se usa.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        val choice = HomeChoice.get(this)
+        if (intent.getBooleanExtra(HomeChoice.EXTRA_CHOOSE, false) || choice == null) {
+            chooserVisible = true
+            chooserFirstTime = choice == null
+        } else if (choice != HomeChoice.LEGACY && savedInstanceState == null && wantsChosenHome(intent) && HomeChoice.launch(this, choice)) {
+            redirected = true
+            finish()
+            return
+        }
+
         // Con launchMode singleTask, el botón Inicio llega como un intent nuevo a esta Activity.
         addOnNewIntentListener { intent ->
-            if (intent.hasCategory(Intent.CATEGORY_HOME)) homeRequests.update { it + 1 }
-            acceptRoute(intent)
+            val current = HomeChoice.get(this)
+            if (intent.getBooleanExtra(HomeChoice.EXTRA_CHOOSE, false)) {
+                chooserVisible = true
+                chooserFirstTime = current == null
+            } else if (!chooserVisible && current != null && current != HomeChoice.LEGACY && wantsChosenHome(intent) && HomeChoice.launch(this, current)) {
+                return@addOnNewIntentListener
+            } else {
+                if (intent.hasCategory(Intent.CATEGORY_HOME)) homeRequests.update { it + 1 }
+                acceptRoute(intent)
+            }
         }
         acceptRoute(intent)
 
         setContent {
             OpenTvTheme {
-                OpenTvNavHost(homeRequests = homeRequests, routeRequests = routeRequests)
+                if (chooserVisible) {
+                    HomeChooserScreen(
+                        current = HomeChoice.get(this@MainActivity),
+                        firstTime = chooserFirstTime,
+                        onPick = { picked ->
+                            HomeChoice.set(this@MainActivity, picked)
+                            chooserVisible = false
+                            if (picked != HomeChoice.LEGACY && HomeChoice.launch(this@MainActivity, picked)) {
+                                redirected = true
+                                finish()
+                            }
+                        },
+                        onCancel = if (chooserFirstTime) null else ({ chooserVisible = false }),
+                    )
+                } else {
+                    OpenTvNavHost(homeRequests = homeRequests, routeRequests = routeRequests)
+                }
             }
         }
     }
@@ -59,7 +109,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         // Al cerrar la app de verdad se corta la proyección: no queda ninguna ventana ni servidor vivos.
-        if (isFinishing) (application as OpenTvApp).container.shutdownProjection()
+        if (isFinishing && !redirected) (application as OpenTvApp).container.shutdownProjection()
         super.onDestroy()
     }
 

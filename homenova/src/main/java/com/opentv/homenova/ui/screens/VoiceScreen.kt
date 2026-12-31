@@ -77,9 +77,13 @@ fun VoiceScreen(
     onAction: (VoiceAction) -> String?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    dictation: Boolean = false,
 ) {
     val palette = LocalNovaPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Dictado (micrófono del buscador): el texto va tal cual a la búsqueda. Asistente (micrófono de la barra): se interpreta como comando.
+    fun interpret(text: String): VoiceAction =
+        if (dictation) VoiceAction.Search(text.trim()) else VoiceCommandParser.parse(text, catalog)
     val available = remember { VoiceAssistant.isRecognitionAvailable(context) }
     var phase by remember { mutableStateOf(VoicePhase.LISTENING) }
     var transcript by remember { mutableStateOf("") }
@@ -105,7 +109,7 @@ fun VoiceScreen(
             if (!text.isNullOrBlank()) {
                 transcript = text
                 phase = VoicePhase.PROCESSING
-                handle(VoiceCommandParser.parse(text, catalog))
+                handle(interpret(text))
             } else {
                 phase = VoicePhase.ERROR
                 error = "No se ha entendido la petición. Inténtalo de nuevo."
@@ -155,7 +159,7 @@ fun VoiceScreen(
                 } else {
                     transcript = t
                     phase = VoicePhase.PROCESSING
-                    handle(VoiceCommandParser.parse(t, catalog))
+                    handle(interpret(t))
                 }
             }
         })
@@ -289,7 +293,7 @@ fun VoiceScreen(
                 Text(
                     text = when {
                         transcript.isNotBlank() && phase != VoicePhase.LISTENING -> "«$transcript»"
-                        phase == VoicePhase.LISTENING -> "Di un comando como «abre Ajustes» o «reproduce» + el nombre de un canal."
+                        phase == VoicePhase.LISTENING -> if (dictation) "Dictá lo que querés buscar." else "Di un comando como «abre Ajustes» o «reproduce» + el nombre de un canal."
                         else -> "Puedes reintentar o escribir la búsqueda."
                     },
                     style = MaterialTheme.typography.bodyLarge,
@@ -319,7 +323,7 @@ fun VoiceScreen(
                 }
 
                 Spacer(Modifier.height(22.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!dictation) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SuggestionChip("Abre Ajustes") { handle(VoiceCommandParser.parse("abre ajustes", catalog)) }
                     SuggestionChip("Busca películas") {
                         handle(VoiceCommandParser.parse("busca películas", catalog))

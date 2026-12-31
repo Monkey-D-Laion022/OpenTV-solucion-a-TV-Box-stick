@@ -736,6 +736,21 @@ private fun SystemSettings(
         onSelect = onOpenHomeSettings,
     )
     ActionRow(
+        title = "Cambiar de home",
+        description = "Elegí entre Legacy, Home 2 y Home 3.",
+        actionLabel = "Elegir",
+        onSelect = {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .setClassName(context.packageName, com.opentv.homenova.extras.OpenTvLink.MAIN_ACTIVITY)
+                        .putExtra("opentv_choose_home", true)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
+        },
+    )
+    ActionRow(
         title = "Ajustes de Android",
         description = "Red, cuentas, accesibilidad y resto de opciones del dispositivo.",
         actionLabel = "Abrir",
