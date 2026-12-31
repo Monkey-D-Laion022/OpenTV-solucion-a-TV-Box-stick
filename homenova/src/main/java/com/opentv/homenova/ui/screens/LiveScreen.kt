@@ -1,5 +1,7 @@
 package com.opentv.homenova.ui.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +71,7 @@ fun LiveScreen(
                     )
                 }
                 Text(
-                    text = "${channels.size} canales · guía de programación simulada",
+                    text = if (channels.isEmpty()) "Sin canales todavía" else "${channels.size} canales de tu lista IPTV",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
                 )
@@ -77,6 +79,14 @@ fun LiveScreen(
             ClockDisplay(clock24h = clock24h)
         }
 
+        if (channels.isEmpty()) {
+            com.opentv.homenova.ui.components.EmptyState(
+                icon = Icons.Rounded.Tv,
+                title = "No hay canales",
+                body = "Pegá la dirección de tu lista M3U en Ajustes > Contenido. Si ya la pusiste, revisá que la dirección sea correcta y que haya conexión.",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = rememberLazyGridState(),

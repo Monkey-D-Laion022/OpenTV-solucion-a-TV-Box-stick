@@ -61,3 +61,5 @@ Cambio: el contexto EGL de la bomba pide prioridad ALTA de GPU (EGL_IMG_context_
 - Sin cambios en Android.
 
 ## Ronda 35 (2026-12-30) — base 33+34, app 6.10.19; ambos homes siguen; clon archivado (ver docs/HOME-UNIFICADO.md)
+
+## Ronda 36 (2026-12-31) — Home 2: micrófono, sin Entradas, logo, temas/Legacy, datos reales (ver docs/HOME-UNIFICADO.md). App 6.11.0.

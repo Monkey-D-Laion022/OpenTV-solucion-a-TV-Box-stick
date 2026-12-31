@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Settings
@@ -74,6 +76,7 @@ private enum class SettingsCategory(
 ) {
     HOME("Inicio", "Filas, avisos y recomendaciones", Icons.Rounded.Home),
     DISPLAY("Pantalla y sonido", "Imagen, movimiento y ambiente", Icons.Rounded.Tv),
+    CONTENT("Contenido", "Lista de canales en vivo", Icons.Rounded.LiveTv),
     APPS("Aplicaciones", "Cuadrícula, favoritas y apps ocultas", Icons.Rounded.Apps),
     VOICE("Voz y asistente", "Idioma y comandos de voz", Icons.Rounded.Mic),
     SYSTEM("Sistema", "Información, ajustes y reinicio", Icons.Rounded.Settings),
@@ -170,6 +173,10 @@ fun SettingsScreen(
                     onOpenApps = onOpenApps,
                 )
                 SettingsCategory.DISPLAY -> DisplaySettings(
+                    settings = settings,
+                    onUpdate = onUpdate,
+                )
+                SettingsCategory.CONTENT -> ContentSettings(
                     settings = settings,
                     onUpdate = onUpdate,
                 )
@@ -381,6 +388,71 @@ private fun DisplaySettings(
         selectedKey = settings.accent,
         onSelect = { key -> onUpdate { it.copy(accent = key) } },
     )
+    ToggleRow(
+        title = "Negro puro",
+        description = "Fondo totalmente negro (ahorra batería en pantallas OLED).",
+        checked = settings.pureBlack,
+        onToggle = { onUpdate { it.copy(pureBlack = !it.pureBlack) } },
+    )
+}
+
+@Composable
+private fun ContentSettings(
+    settings: LauncherSettings,
+    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
+) {
+    val palette = LocalNovaPalette.current
+    var text by remember(settings.iptvListUrl) { mutableStateOf(settings.iptvListUrl) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 20.dp, vertical = 15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Lista de canales (M3U)",
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.textPrimary,
+        )
+        Text(
+            text = "Pegá la dirección (http o https) de tu lista .m3u. Se carga al guardarla y cada vez que se abre el home; " +
+                "los canales aparecen en «En vivo».",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("https://…/lista.m3u") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onDone = { onUpdate { it.copy(iptvListUrl = text.trim()) } },
+            ),
+        )
+    }
+    ActionRow(
+        title = "Guardar la lista",
+        description = "Descarga la lista y actualiza «En vivo».",
+        actionLabel = "Guardar",
+        icon = Icons.Rounded.Check,
+        onSelect = { onUpdate { it.copy(iptvListUrl = text.trim()) } },
+    )
+    ActionRow(
+        title = "Quitar la lista",
+        description = "Borra la dirección guardada.",
+        actionLabel = "Quitar",
+        icon = Icons.Rounded.Check,
+        onSelect = {
+            text = ""
+            onUpdate { it.copy(iptvListUrl = "") }
+        },
+    )
 }
 
 @Composable
@@ -398,7 +470,10 @@ private fun AccentPicker(selectedKey: String, onSelect: (String) -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             color = palette.textPrimary,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             AccentStyle.entries.forEach { style ->
                 val selected = style.key == selectedKey
                 FocusableCard(
@@ -442,7 +517,7 @@ private fun AccentPicker(selectedKey: String, onSelect: (String) -> Unit) {
             }
         }
         Text(
-            text = "El tema se aplica al instante sobre toda la interfaz.",
+            text = "El tema se aplica al instante. «Legacy» usa los colores originales de OpenTV (fondo azul noche y acento turquesa).",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
         )
@@ -617,7 +692,7 @@ private fun VoiceSettings(
         )
         listOf(
             "«Abre Ajustes» · navega a una sección",
-            "«Reproduce Neon Horizon» · abre el reproductor",
+            "«Reproduce» + nombre de un canal de tu lista · abre el reproductor",
             "«Busca documentales» · busca en apps y catálogo",
             "«Sube el volumen» / «Silencio» · control de audio",
             "«Qué hora es» · respuesta hablada",

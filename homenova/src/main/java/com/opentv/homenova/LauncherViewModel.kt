@@ -3,17 +3,23 @@ package com.opentv.homenova
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.opentv.homenova.core.AppEntry
 import com.opentv.homenova.core.InputEntry
 import com.opentv.homenova.core.LauncherNotification
 import com.opentv.homenova.core.MediaEntry
+import com.opentv.homenova.data.ContentSources
 import com.opentv.homenova.data.LauncherSettings
+import com.opentv.homenova.data.WatchHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,7 +30,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appRepository = container.appRepository
     private val settingsRepository = container.settingsRepository
     private val inputRepository = container.inputRepository
-    private val contentRepository = container.contentRepository
+    private val sources = ContentSources(application)
+    private val history = WatchHistory(application)
 
     val settings: StateFlow<LauncherSettings?> = settingsRepository.settings.stateIn(
         scope = viewModelScope,
@@ -51,15 +58,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val allAppsForManagement: StateFlow<List<AppEntry>> = allApps
 
     val inputs = MutableStateFlow<List<InputEntry>>(emptyList())
-    val notifications = MutableStateFlow(contentRepository.notifications)
+    val notifications = MutableStateFlow<List<LauncherNotification>>(emptyList())
     val nowPlayingTitle = MutableStateFlow<String?>(null)
 
-    val catalogue: List<MediaEntry> = contentRepository.catalogue
-    val featured: List<MediaEntry> = contentRepository.featured
-    val continueWatching: List<MediaEntry> = contentRepository.continueWatching
-    val trending: List<MediaEntry> = contentRepository.trending
-    val recommendations: List<MediaEntry> = contentRepository.recommendations
-    val liveChannels: List<MediaEntry> = contentRepository.liveChannels
+    // Contenido REAL (ronda 36). Son estados de Compose: al cambiar, las pantallas que los leen se redibujan.
+    var catalogue by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var featured by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var continueWatching by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var trending by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var recommendations by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var liveChannels by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    var liveLoading by mutableStateOf(false); private set
 
     init {
         refreshApps()
@@ -67,7 +76,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             container.packageEvents.collect { refreshApps() }
         }
+        viewModelScope.launch {
+            settings.map { it?.iptvListUrl.orEmpty() }.distinctUntilChanged().collect { url ->
+                liveLoading = url.isNotBlank()
+                liveChannels = sources.loadLive(url)
+                liveLoading = false
+            }
+        }
+        refreshContent()
     }
+
+    /** Relee el catálogo TMDB ya descargado por la app y el historial de reproducción. */
+    fun refreshContent() {
+        viewModelScope.launch {
+            val c = sources.loadCatalog()
+            catalogue = c.all
+            featured = c.featured
+            trending = c.trending
+            recommendations = c.upcoming
+            continueWatching = history.items()
+        }
+    }
+
+    fun saveProgress(media: MediaEntry, positionMs: Long, durationMs: Long) {
+        history.save(media, positionMs, durationMs)
+        continueWatching = history.items()
+    }
+
+    fun resumePosition(id: String): Long = history.positionOf(id)
 
     fun refreshApps() {
         viewModelScope.launch {
@@ -125,7 +161,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         notifications.value = notifications.value.map { it.copy(read = true) }
     }
 
-    fun findMedia(id: String): MediaEntry? = contentRepository.findMedia(id)
+    fun findMedia(id: String): MediaEntry? =
+        (catalogue + liveChannels + continueWatching + featured).firstOrNull { it.id == id }
 
     fun isDefaultLauncher(): Boolean {
         val context = getApplication<Application>()

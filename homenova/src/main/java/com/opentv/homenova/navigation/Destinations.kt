@@ -5,7 +5,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Input
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
@@ -22,7 +21,6 @@ object Routes {
     const val APPS = "apps"
     const val DISCOVER = "discover"
     const val LIVE = "live"
-    const val INPUTS = "inputs"
     const val NOTIFICATIONS = "notifications"
     const val SETTINGS = "settings"
     const val VOICE = "voice"
@@ -40,7 +38,6 @@ val mainNavItems = listOf(
     NavItem(Routes.APPS, "Aplicaciones", Icons.Rounded.Apps),
     NavItem(Routes.DISCOVER, "Descubrir", Icons.Rounded.Explore),
     NavItem(Routes.LIVE, "En vivo", Icons.Rounded.LiveTv),
-    NavItem(Routes.INPUTS, "Entradas", Icons.Rounded.Input),
     NavItem(Routes.NOTIFICATIONS, "Notificaciones", Icons.Rounded.Notifications),
     NavItem(Routes.SETTINGS, "Ajustes", Icons.Rounded.Settings),
 )

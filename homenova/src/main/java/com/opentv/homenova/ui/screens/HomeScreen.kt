@@ -125,7 +125,7 @@ fun HomeScreen(
             item(key = "trending") {
                 ContentRow(
                     title = "Tendencias esta semana",
-                    subtitle = "Lo que más se está viendo en OpenTV",
+                    subtitle = "Catálogo TMDB (información, no se reproduce aquí)",
                     items = trending,
                     onSelect = onPlay,
                     actionLabel = "Ver todo",
@@ -134,25 +134,40 @@ fun HomeScreen(
             }
         }
 
-        item(key = "live") {
-            ContentRow(
-                title = "En directo ahora",
-                items = liveChannels,
-                onSelect = onPlay,
-                actionLabel = "Todos los canales",
-                onAction = onOpenLive,
-            )
+        if (liveChannels.isNotEmpty()) {
+            item(key = "live") {
+                ContentRow(
+                    title = "En directo ahora",
+                    subtitle = "De tu lista IPTV",
+                    items = liveChannels,
+                    onSelect = onPlay,
+                    actionLabel = "Todos los canales",
+                    onAction = onOpenLive,
+                )
+            }
+        } else if (trending.isEmpty() && continueWatching.isEmpty()) {
+            item(key = "no-content") {
+                EmptyState(
+                    icon = Icons.Rounded.Tune,
+                    title = "Todavía no hay contenido",
+                    body = "Pegá la dirección de tu lista M3U en Ajustes > Contenido para ver tus canales en vivo. " +
+                        "Descubrir se llena con el catálogo TMDB cuando lo abrís en OpenTV con tu clave.",
+                    actionLabel = "Abrir ajustes",
+                    onAction = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         if (showRecommendations && recommendations.isNotEmpty()) {
             item(key = "recommendations") {
                 ContentRow(
-                    title = "Elegido para ti",
-                    subtitle = "Basado en lo que has visto en este dispositivo",
+                    title = "Próximos estrenos",
+                    subtitle = "Catálogo TMDB (información)",
                     items = recommendations,
                     onSelect = onPlay,
-                    actionLabel = "Personalizar",
-                    onAction = onOpenSettings,
+                    actionLabel = "Ver todo",
+                    onAction = onOpenDiscover,
                 )
             }
         }

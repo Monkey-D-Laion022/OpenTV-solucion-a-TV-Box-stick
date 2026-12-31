@@ -124,32 +124,25 @@ fun AmbientBackground(
     }
 }
 
+/** Logo original de OpenTV (mismo dibujo que el ícono de la app: cuadrado redondeado oscuro con el triángulo de reproducir turquesa). */
 @Composable
 fun NovaLogo(modifier: Modifier = Modifier, size: Dp = 34.dp) {
-    val palette = LocalNovaPalette.current
     Canvas(modifier = modifier.size(size)) {
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val outer = this.size.minDimension * 0.46f
-        val inner = outer * 0.34f
-        val star = Path()
-        for (i in 0 until 10) {
-            val radius = if (i % 2 == 0) outer else inner
-            val angle = (-90f + i * 36f) * (Math.PI / 180f).toFloat()
-            val point = Offset(
-                x = center.x + cos(angle) * radius,
-                y = center.y + sin(angle) * radius,
-            )
-            if (i == 0) star.moveTo(point.x, point.y) else star.lineTo(point.x, point.y)
-        }
-        star.close()
-        drawPath(star, brush = Brush.linearGradient(listOf(palette.accent, palette.accentSecondary)))
+        val w = this.size.width
+        val h = this.size.height
+        drawRoundRect(
+            color = Color(0xFF0E1424),
+            size = androidx.compose.ui.geometry.Size(w, h),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 16f / 96f, h * 16f / 96f),
+        )
+        // Triángulo del vector original (viewport 96): (38,30) (68,48) (38,66)
         val play = Path().apply {
-            moveTo(center.x - outer * 0.14f, center.y - outer * 0.28f)
-            lineTo(center.x - outer * 0.14f, center.y + outer * 0.28f)
-            lineTo(center.x + outer * 0.32f, center.y)
+            moveTo(w * 38f / 96f, h * 30f / 96f)
+            lineTo(w * 68f / 96f, h * 48f / 96f)
+            lineTo(w * 38f / 96f, h * 66f / 96f)
             close()
         }
-        drawPath(play, color = NovaInk)
+        drawPath(play, color = Color(0xFF4FD1C5))
     }
 }
 

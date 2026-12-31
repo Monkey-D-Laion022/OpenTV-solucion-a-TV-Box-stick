@@ -63,7 +63,6 @@ import com.opentv.homenova.ui.components.TopBar
 import com.opentv.homenova.ui.screens.AppsScreen
 import com.opentv.homenova.ui.screens.DiscoverScreen
 import com.opentv.homenova.ui.screens.HomeScreen
-import com.opentv.homenova.ui.screens.InputsScreen
 import com.opentv.homenova.ui.screens.LiveScreen
 import com.opentv.homenova.ui.screens.NotificationsScreen
 import com.opentv.homenova.ui.screens.PlayerScreen
@@ -93,7 +92,7 @@ fun NovaTvApp(voiceRequests: Flow<Int> = emptyFlow(), viewModel: LauncherViewMod
     val prefs = settings
     val accent = accentStyleFor(prefs?.accent ?: AccentStyle.AURORA.key)
 
-    NovaTheme(accent = accent) {
+    NovaTheme(accent = accent, pureBlack = prefs?.pureBlack ?: false) {
         CompositionLocalProvider(LocalDpadSounds provides (prefs?.dpadSounds ?: true)) {
             if (prefs == null) {
                 LoadingScreen()
@@ -134,10 +133,13 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
 
     var railExpanded by remember { mutableStateOf(false) }
     var detailMediaId by remember { mutableStateOf<String?>(null) }
+    // Lo que tiene video se reproduce; lo que es solo información del catálogo (TMDB) abre el detalle.
+    val playOrDetails: (com.opentv.homenova.core.MediaEntry) -> Unit = { entry ->
+        if (entry.videoUrl != null) navController.navigate(Routes.player(entry.id)) else detailMediaId = entry.id
+    }
 
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val allApps by viewModel.allAppsForManagement.collectAsStateWithLifecycle()
-    val inputs by viewModel.inputs.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val nowPlaying by viewModel.nowPlayingTitle.collectAsStateWithLifecycle()
     val unread = if (prefs.dndEnabled) 0 else notifications.count { !it.read }
@@ -146,10 +148,10 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
     val immersive = route == Routes.PLAYER || route == Routes.VOICE || route == Routes.NOTIFICATIONS
     val isDefaultLauncher = remember(route) { viewModel.isDefaultLauncher() }
 
-    val voiceCatalog = remember(allApps, viewModel.catalogue) {
+    val voiceCatalog = remember(allApps, viewModel.liveChannels, viewModel.continueWatching) {
         VoiceCatalog(
             apps = allApps.map { VoiceApp(it.packageName, it.label) },
-            media = (viewModel.catalogue + viewModel.liveChannels).map {
+            media = (viewModel.liveChannels + viewModel.continueWatching).map {
                 VoiceMedia(it.id, it.title)
             },
         )
@@ -356,7 +358,7 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                             apps = apps,
                             favourites = prefs.favourites,
                             showRecommendations = prefs.showRecommendations,
-                            onPlay = { entry -> navController.navigate(Routes.player(entry.id)) },
+                            onPlay = playOrDetails,
                             onDetails = { entry -> detailMediaId = entry.id },
                             onAppClick = { app ->
                                 if (!viewModel.launchApp(app)) toast("No se pudo abrir ${app.label}")
@@ -395,7 +397,7 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                     composable(Routes.DISCOVER) {
                         DiscoverScreen(
                             catalogue = viewModel.catalogue,
-                            onPlay = { entry -> navController.navigate(Routes.player(entry.id)) },
+                            onPlay = playOrDetails,
                             onDetails = { entry -> detailMediaId = entry.id },
                         )
                     }
@@ -403,16 +405,8 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                     composable(Routes.LIVE) {
                         LiveScreen(
                             channels = viewModel.liveChannels,
-                            onPlay = { entry -> navController.navigate(Routes.player(entry.id)) },
+                            onPlay = playOrDetails,
                             clock24h = prefs.clock24h,
-                        )
-                    }
-
-                    composable(Routes.INPUTS) {
-                        InputsScreen(
-                            inputs = inputs,
-                            onOpenInput = { input -> viewModel.openInput(input) },
-                            onOpenSystemPicker = { viewModel.openSystemInputPicker() },
                         )
                     }
 
@@ -477,9 +471,7 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                             onAppClick = { app ->
                                 if (!viewModel.launchApp(app)) toast("No se pudo abrir ${app.label}")
                             },
-                            onMediaClick = { media ->
-                                navController.navigate(Routes.player(media.id))
-                            },
+                            onMediaClick = { media -> playOrDetails(media) },
                             onVoice = { openVoice() },
                             onBack = {
                                 if (!navController.popBackStack()) navigateTop(Routes.HOME)
@@ -506,6 +498,8 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
                         } else {
                             PlayerScreen(
                                 media = media,
+                                startPositionMs = viewModel.resumePosition(media.id),
+                                onProgress = { pos, dur -> viewModel.saveProgress(media, pos, dur) },
                                 onBack = { navController.popBackStack() },
                                 onNowPlayingChanged = { title ->
                                     viewModel.nowPlayingTitle.value = title
@@ -528,30 +522,36 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
 
     val detail = detailMediaId?.let { viewModel.findMedia(it) }
     if (detail != null) {
+        val playable = detail.videoUrl != null
         NovaDialog(
             title = detail.title,
             message = buildString {
                 append(detail.description)
-                append("\n\n")
-                append("${detail.year} · ${detail.rating} · ${detail.durationMinutes} min")
-                append("\n")
-                append(detail.genres.joinToString(" / "))
+                val facts = listOfNotNull(
+                    detail.year.takeIf { it > 0 }?.toString(),
+                    detail.rating.takeIf { it.isNotBlank() },
+                    detail.durationMinutes.takeIf { it > 0 }?.let { "$it min" },
+                ).joinToString(" · ")
+                if (facts.isNotEmpty()) append("\n\n").append(facts)
+                if (detail.genres.isNotEmpty()) append("\n").append(detail.genres.joinToString(" / "))
+                if (!playable) append("\n\nInformación del catálogo: OpenTV no reproduce este título. Abrilo en tu app de streaming.")
             },
             onDismiss = { detailMediaId = null },
-            actions = listOf(
-                DialogAction(
-                    label = "Reproducir",
-                    primary = true,
-                    onClick = {
-                        detailMediaId = null
-                        navController.navigate(Routes.player(detail.id))
-                    },
-                ),
-                DialogAction(
-                    label = "Cerrar",
-                    onClick = { detailMediaId = null },
-                ),
-            ),
+            actions = if (playable) {
+                listOf(
+                    DialogAction(
+                        label = "Reproducir",
+                        primary = true,
+                        onClick = {
+                            detailMediaId = null
+                            navController.navigate(Routes.player(detail.id))
+                        },
+                    ),
+                    DialogAction(label = "Cerrar", onClick = { detailMediaId = null }),
+                )
+            } else {
+                listOf(DialogAction(label = "Cerrar", primary = true, onClick = { detailMediaId = null }))
+            },
         )
     }
 }

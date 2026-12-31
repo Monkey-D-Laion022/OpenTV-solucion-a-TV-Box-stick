@@ -37,7 +37,6 @@ object VoiceCommandParser {
         ScreenAlias("apps", "Aplicaciones", listOf("aplicaciones", "apps", "app", "todas las aplicaciones", "mis aplicaciones")),
         ScreenAlias("discover", "Descubrir", listOf("descubrir", "discover", "recomendaciones", "explorar")),
         ScreenAlias("live", "En vivo", listOf("en vivo", "live", "television", "canales", "directo")),
-        ScreenAlias("inputs", "Entradas", listOf("entradas", "inputs", "fuentes", "hdmi")),
         ScreenAlias("notifications", "Notificaciones", listOf("notificaciones", "notifications", "avisos")),
         ScreenAlias("settings", "Ajustes", listOf("ajustes", "configuracion", "settings", "preferencias")),
         ScreenAlias("search", "Buscar", listOf("buscar", "search", "busqueda")),
@@ -46,7 +45,7 @@ object VoiceCommandParser {
     private val openVerbs = listOf("abre", "abreme", "abrir", "abre la", "abre el", "lanza", "inicia", "open", "launch", "start")
     private val playVerbs = listOf("reproduce", "reproducir", "pon", "ponme", "play", "ver", "watch")
     private val searchVerbs = listOf("busca", "buscar", "search", "encuentra", "find")
-    private val politePrefixes = listOf("por favor", "please", "oye nova", "hey nova", "nova", "vale")
+    private val politePrefixes = listOf("por favor", "please", "oye opentv", "hey opentv", "opentv", "oye nova", "hey nova", "nova", "vale")
     private val navigationPrefixes = listOf("ve a", "ir a", "vete a", "go to", "navega a", "llévame a", "llevame a")
 
     fun parse(raw: String, catalog: VoiceCatalog): VoiceAction {

@@ -87,6 +87,8 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onNowPlayingChanged: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    startPositionMs: Long = 0L,
+    onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
 ) {
     val palette = LocalNovaPalette.current
     val context = LocalContext.current
@@ -134,6 +136,7 @@ fun PlayerScreen(
         val url = media.videoUrl
         if (url != null) {
             player.setMediaItem(MediaItem.fromUri(url))
+            if (startPositionMs > 0L && !media.isLive) player.seekTo(startPositionMs)
             player.prepare()
             player.playWhenReady = true
         } else {
@@ -143,6 +146,7 @@ fun PlayerScreen(
         exoPlayer = player
         onNowPlayingChanged(media.title)
         onDispose {
+            if (!media.isLive) onProgress(player.currentPosition.coerceAtLeast(0L), player.duration.coerceAtLeast(0L))
             player.release()
             exoPlayer = null
             onNowPlayingChanged(null)

@@ -33,8 +33,10 @@ data class LauncherSettings(
     val showRecommendations: Boolean = true,
     val dpadSounds: Boolean = true,
     val voiceLanguage: String = "es-ES",
-    val useSystemAssistant: Boolean = true,
+    val useSystemAssistant: Boolean = false,
     val accent: String = "aurora",
+    val pureBlack: Boolean = false,
+    val iptvListUrl: String = "",
     val favourites: Set<String> = emptySet(),
     val hiddenApps: Set<String> = emptySet(),
     val notificationsEnabled: Boolean = true,
@@ -66,6 +68,8 @@ class SettingsRepository(private val context: Context) {
             preferences[Keys.DPAD_SOUNDS] = next.dpadSounds
             preferences[Keys.VOICE_LANGUAGE] = next.voiceLanguage
             preferences[Keys.USE_SYSTEM_ASSISTANT] = next.useSystemAssistant
+            preferences[Keys.PURE_BLACK] = next.pureBlack
+            preferences[Keys.IPTV_LIST_URL] = next.iptvListUrl
             preferences[Keys.ACCENT] = next.accent
             preferences[Keys.FAVOURITES] = next.favourites
             preferences[Keys.HIDDEN_APPS] = next.hiddenApps
@@ -108,8 +112,10 @@ class SettingsRepository(private val context: Context) {
         showRecommendations = this[Keys.SHOW_RECOMMENDATIONS] ?: true,
         dpadSounds = this[Keys.DPAD_SOUNDS] ?: true,
         voiceLanguage = this[Keys.VOICE_LANGUAGE] ?: "es-ES",
-        useSystemAssistant = this[Keys.USE_SYSTEM_ASSISTANT] ?: true,
+        useSystemAssistant = this[Keys.USE_SYSTEM_ASSISTANT] ?: false,
         accent = this[Keys.ACCENT] ?: "aurora",
+        pureBlack = this[Keys.PURE_BLACK] ?: false,
+        iptvListUrl = this[Keys.IPTV_LIST_URL] ?: "",
         favourites = this[Keys.FAVOURITES] ?: emptySet(),
         hiddenApps = this[Keys.HIDDEN_APPS] ?: emptySet(),
         notificationsEnabled = this[Keys.NOTIFICATIONS_ENABLED] ?: true,
@@ -128,8 +134,10 @@ class SettingsRepository(private val context: Context) {
         val SHOW_RECOMMENDATIONS = booleanPreferencesKey("show_recommendations")
         val DPAD_SOUNDS = booleanPreferencesKey("dpad_sounds")
         val VOICE_LANGUAGE = stringPreferencesKey("voice_language")
-        val USE_SYSTEM_ASSISTANT = booleanPreferencesKey("use_system_assistant")
+        val USE_SYSTEM_ASSISTANT = booleanPreferencesKey("use_system_assistant_v2")
         val ACCENT = stringPreferencesKey("accent")
+        val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val IPTV_LIST_URL = stringPreferencesKey("iptv_list_url")
         val FAVOURITES = stringSetPreferencesKey("favourites")
         val HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")

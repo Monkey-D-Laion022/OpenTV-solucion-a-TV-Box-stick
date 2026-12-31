@@ -36,6 +36,11 @@ enum class AccentStyle(
     SUNSET("sunset", "Atardecer", Color(0xFFFFA36C), Color(0xFFFF6B9A)),
     MINT("mint", "Menta", Color(0xFF7DF0C4), Color(0xFF6EC7FF)),
     AMBER("amber", "Ámbar", Color(0xFFFFD166), Color(0xFFFF8C61)),
+    OCEAN("ocean", "Océano", Color(0xFF5AA9FF), Color(0xFF4FD1C5)),
+    ROSE("rose", "Rosa", Color(0xFFFF7EB6), Color(0xFFFFB3D1)),
+    EMERALD("emerald", "Esmeralda", Color(0xFF6BD68A), Color(0xFF3FB9A5)),
+    /** Colores originales de la app OpenTV (fondo azul noche y un único acento turquesa). Cambia también el fondo y las superficies. */
+    LEGACY("legacy", "Legacy (OpenTV original)", Color(0xFF4FD1C5), Color(0xFF4FD1C5)),
 }
 
 fun accentStyleFor(key: String): AccentStyle =
@@ -146,12 +151,26 @@ private val NovaShapes = Shapes(
 @Composable
 fun NovaTheme(
     accent: AccentStyle = AccentStyle.AURORA,
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val palette = NovaPalette(
+    val basePalette = NovaPalette(
         accent = accent.primary,
         accentSecondary = accent.secondary,
     )
+    val legacyPalette = if (accent == AccentStyle.LEGACY) basePalette.copy(
+        // Paleta original de OpenTV (ui/theme/Color.kt de la app).
+        ink = Color(0xFF0B0F1A),
+        surface = Color(0xFF151B2B),
+        surfaceElevated = Color(0xFF223052),
+        outline = Color(0xFF2A3550),
+        textPrimary = Color(0xFFE8ECF4),
+        textSecondary = Color(0xFF9AA4B8),
+        textMuted = Color(0xFF6F7A90),
+        success = Color(0xFF6BD68A),
+        danger = Color(0xFFFFB454),
+    ) else basePalette
+    val palette = if (pureBlack) legacyPalette.copy(ink = Color.Black, surface = Color(0xFF0A0A0A)) else legacyPalette
     val colorScheme = darkColorScheme(
         primary = palette.accent,
         onPrimary = Color(0xFF041014),

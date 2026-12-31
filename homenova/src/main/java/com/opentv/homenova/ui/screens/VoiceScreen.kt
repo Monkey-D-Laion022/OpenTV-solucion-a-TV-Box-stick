@@ -1,6 +1,13 @@
 package com.opentv.homenova.ui.screens
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -112,13 +119,72 @@ fun VoiceScreen(
         }
     }
 
+    // Reconocimiento DENTRO de la app (como el Home v3, que sí anda): SpeechRecognizer + permiso de micrófono. Si el teléfono no lo trae pero sí tiene
+    // una actividad de reconocimiento, se usa la vía anterior (RecognizerIntent) como respaldo.
+    var speech by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    DisposableEffect(Unit) { onDispose { runCatching { speech?.destroy() }; speech = null } }
+
+    fun startInApp() {
+        runCatching { speech?.destroy() }
+        val r = SpeechRecognizer.createSpeechRecognizer(context)
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+            override fun onError(errorCode: Int) {
+                phase = VoicePhase.ERROR
+                error = when (errorCode) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No te escuché. Probá de nuevo."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Falta el permiso de micrófono."
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Sin conexión para el reconocimiento de voz."
+                    else -> "Error del reconocimiento de voz ($errorCode)."
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!t.isNullOrBlank()) transcript = t
+            }
+            override fun onResults(results: Bundle?) {
+                val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (t.isNullOrBlank()) {
+                    phase = VoicePhase.ERROR
+                    error = "No te escuché. Probá de nuevo."
+                } else {
+                    transcript = t
+                    phase = VoicePhase.PROCESSING
+                    handle(VoiceCommandParser.parse(t, catalog))
+                }
+            }
+        })
+        speech = r
+        phase = VoicePhase.LISTENING
+        r.startListening(VoiceAssistant.recognitionIntent(language))
+    }
+
+    val micPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) startInApp() else {
+            phase = VoicePhase.ERROR
+            error = "Sin permiso de micrófono no puedo escucharte. Dalo en Ajustes de Android > Apps > OpenTV > Permisos."
+        }
+    }
+
     fun listen() {
         feedback = null
         error = null
         transcript = ""
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startInApp()
+            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         if (!available) {
             phase = VoicePhase.ERROR
-            error = "No hay un servicio de reconocimiento de voz instalado. Usa el teclado o el asistente del sistema."
+            error = "No hay un servicio de reconocimiento de voz instalado (por ejemplo, la app de Google). Instalalo o usá el teclado."
             return
         }
         phase = VoicePhase.LISTENING
@@ -223,7 +289,7 @@ fun VoiceScreen(
                 Text(
                     text = when {
                         transcript.isNotBlank() && phase != VoicePhase.LISTENING -> "«$transcript»"
-                        phase == VoicePhase.LISTENING -> "Di un comando como «abre Ajustes» o «reproduce Neon Horizon»."
+                        phase == VoicePhase.LISTENING -> "Di un comando como «abre Ajustes» o «reproduce» + el nombre de un canal."
                         else -> "Puedes reintentar o escribir la búsqueda."
                     },
                     style = MaterialTheme.typography.bodyLarge,
@@ -255,8 +321,8 @@ fun VoiceScreen(
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SuggestionChip("Abre Ajustes") { handle(VoiceCommandParser.parse("abre ajustes", catalog)) }
-                    SuggestionChip("Reproduce Neon Horizon") {
-                        handle(VoiceCommandParser.parse("reproduce neon horizon", catalog))
+                    SuggestionChip("Busca películas") {
+                        handle(VoiceCommandParser.parse("busca películas", catalog))
                     }
                     SuggestionChip("Busca documentales") {
                         handle(VoiceCommandParser.parse("busca documentales", catalog))

@@ -1,5 +1,7 @@
 package com.opentv.homenova.ui.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,9 +46,20 @@ fun DiscoverScreen(
                     color = palette.textPrimary,
                 )
                 Text(
-                    text = "Recomendaciones, estrenos y géneros para explorar sin salir del sofá.",
+                    text = "Tendencias, películas y series del catálogo, por género.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
+                )
+            }
+        }
+
+        if (catalogue.isEmpty()) {
+            item(key = "empty") {
+                com.opentv.homenova.ui.components.EmptyState(
+                    icon = Icons.Rounded.Tv,
+                    title = "El catálogo está vacío",
+                    body = "Abrí el catálogo dentro de OpenTV con tu clave de TMDB para descargarlo; después aparece aquí.",
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -54,56 +67,24 @@ fun DiscoverScreen(
         item(key = "latest") {
             ContentRow(
                 title = "Recién llegados",
-                subtitle = "Estrenos y nuevas temporadas",
-                items = catalogue.sortedByDescending { it.year }.take(10),
+                subtitle = "Catálogo TMDB (información)",
+                items = catalogue.filter { it.year > 0 }.sortedByDescending { it.year }.take(12),
                 onSelect = onPlay,
                 onLongSelect = onDetails,
             )
         }
 
-        item(key = "scifi") {
-            ContentRow(
-                title = "Ciencia ficción",
-                items = catalogue.filter { "Ciencia ficción" in it.genres },
-                onSelect = onPlay,
-                onLongSelect = onDetails,
-            )
-        }
-
-        item(key = "docs") {
-            ContentRow(
-                title = "Documentales que abren ventanas",
-                items = catalogue.filter { "Documental" in it.genres },
-                onSelect = onPlay,
-                onLongSelect = onDetails,
-            )
-        }
-
-        item(key = "family") {
-            ContentRow(
-                title = "Para toda la familia",
-                items = catalogue.filter { it.rating == "TP" || it.rating == "7+" },
-                onSelect = onPlay,
-                onLongSelect = onDetails,
-            )
-        }
-
-        item(key = "mystery") {
-            ContentRow(
-                title = "Misterio y suspense",
-                items = catalogue.filter { "Misterio" in it.genres || "Suspense" in it.genres },
-                onSelect = onPlay,
-                onLongSelect = onDetails,
-            )
-        }
-
-        item(key = "drama") {
-            ContentRow(
-                title = "Dramas para una noche larga",
-                items = catalogue.filter { "Drama" in it.genres },
-                onSelect = onPlay,
-                onLongSelect = onDetails,
-            )
+        val topGenres = catalogue.flatMap { it.genres }.groupingBy { it }.eachCount()
+            .filter { it.value >= 3 }.entries.sortedByDescending { it.value }.take(6).map { it.key }
+        topGenres.forEach { genre ->
+            item(key = "genre-$genre") {
+                ContentRow(
+                    title = genre,
+                    items = catalogue.filter { genre in it.genres },
+                    onSelect = onPlay,
+                    onLongSelect = onDetails,
+                )
+            }
         }
     }
 }
