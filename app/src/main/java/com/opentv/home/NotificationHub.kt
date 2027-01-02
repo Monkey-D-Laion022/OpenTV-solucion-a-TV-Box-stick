@@ -46,6 +46,10 @@ object NotificationHub {
     @Volatile
     internal var service: OpenTvNotificationService? = null
 
+    /** Lo pone el servicio al conectarse; permite compartir las listas con los otros homes ([CrossHomeBridge]). */
+    @Volatile
+    internal var appContext: Context? = null
+
     /** ¿Concedió el usuario «Acceso a notificaciones» a esta app? */
     fun isAccessEnabled(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
@@ -53,6 +57,7 @@ object NotificationHub {
     internal fun publish(notifs: List<NotifItem>, media: List<NowPlaying>) {
         notifications = notifs
         nowPlaying = media
+        appContext?.let { runCatching { CrossHomeBridge.write(it, notifs, media) } }
     }
 
     internal fun clear() = publish(emptyList(), emptyList())

@@ -23,3 +23,11 @@ Siguen los DOS homes en el build (v3 «prueba» y Home 2). La unificación es un
 - **Los tres homes dentro de la app**: cartel de bienvenida al primer uso (Legacy / Home 2 / Home 3). Se cambia en Ajustes > Sistema (Legacy), en Ajustes > Sistema > «Cambiar de home» (Home 2). Un solo ícono: Home 2 y Home 3 ya no tienen ícono propio.
 - El home elegido se abre al tocar el ícono o el botón Inicio; los accesos internos de los homes (IPTV, Conexiones…) siguen abriendo la pantalla pedida sin rebotar.
 - Home 2 depende de `withNova=true` (viene activado); sin él, el cartel lo marca «No incluido».
+
+## Ronda 38: homes como "apartado visual"
+- Las funciones se **portan** entre homes; no se borra ninguno. Cambiar de home no pierde funciones del otro.
+- Home 3 ahora tiene la fila "Funciones de Home 2" (Descubrir, En vivo, Buscar, Asistente de voz, Personalización) que abre el Home 2 con `nova_route`.
+- Home 2 ahora tiene accesos a Receptor, Perfiles, Leer notificaciones y Protector de pantalla, y muestra las notificaciones y el "Seguir viendo" de otras apps que el Home 3 lee (puente `CrossHomeBridge`, prefs `opentv_bridge`).
+- Se registraron en el manifest `OpenTvNotificationService` y `OpenTvDreamService` (antes inertes). Requieren que el usuario habilite el acceso en Ajustes de Android.
+- Panel de conexiones en los tres homes: sin conexión lista las formas de conectar; con conexión muestra "Conectado por…".
+- El selector inicial muestra ilustraciones esquemáticas (no capturas reales) de cada home.

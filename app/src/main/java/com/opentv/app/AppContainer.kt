@@ -67,6 +67,9 @@ class AppContainer(context: Context) {
     private val projectionHolder = lazy { TvProjection(appContext, dlna, resizer) }
     val projection: TvProjection get() = projectionHolder.value
 
+    /** La proyección DLNA solo si ya se creó (no la crea): para mostrar el estado de conexión sin efectos. */
+    val projectionOrNull: TvProjection? get() = if (projectionHolder.isInitialized()) projectionHolder.value else null
+
     /** Corta la proyección al TV si estaba activa; no crea nada si nunca se usó. */
     fun shutdownProjection() {
         if (projectionHolder.isInitialized()) projectionHolder.value.shutdown()

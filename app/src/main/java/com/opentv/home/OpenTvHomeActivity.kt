@@ -39,6 +39,8 @@ class OpenTvHomeActivity : ComponentActivity() {
             onFailure = { state.status = it },
         )
 
+        handleHomeAction(intent)
+
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
@@ -73,12 +75,21 @@ class OpenTvHomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleHomeAction(intent)
         // Botón Inicio estando ya en el launcher: volver a la pestaña Inicio
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             state.tab = HomeTab.Home
             state.menuApp = null
             state.quickPanelOpen = false
             state.profileDialogOpen = false
+        }
+    }
+
+    /** Funciones pedidas desde otro home (ronda 38): hoy, abrir el selector de perfiles. */
+    private fun handleHomeAction(i: Intent?) {
+        if (i?.getStringExtra(EXTRA_HOME_ACTION) == "profiles") {
+            state.tab = HomeTab.Home
+            state.profileDialogOpen = true
         }
     }
 
@@ -102,5 +113,9 @@ class OpenTvHomeActivity : ComponentActivity() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) voice.start() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    companion object {
+        const val EXTRA_HOME_ACTION = "opentv_home_action"
     }
 }

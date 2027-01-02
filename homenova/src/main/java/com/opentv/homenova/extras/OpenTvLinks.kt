@@ -29,5 +29,25 @@ enum class OpenTvLink(val title: String, val subtitle: String, val route: String
     companion object {
         const val MAIN_ACTIVITY = "com.opentv.app.MainActivity"
         const val EXTRA_ROUTE = "opentv_route"
+        const val RECEIVER_ACTIVITY = "com.opentv.app.receiver.ReceiverActivity"
+        const val HOME3_ACTIVITY = "com.opentv.home.OpenTvHomeActivity"
+        const val EXTRA_HOME3_ACTION = "opentv_home_action"
+
+        /** Pantalla del receptor («Transmitir a OpenTV»). */
+        fun openReceiver(context: Context): Boolean = runCatching {
+            context.startActivity(Intent().setClassName(context.packageName, RECEIVER_ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }.isSuccess
+
+        /** Una función del Home 3 (p. ej. `profiles`). */
+        fun openHome3Action(context: Context, action: String): Boolean = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_MAIN).setClassName(context.packageName, HOME3_ACTIVITY)
+                    .putExtra(EXTRA_HOME3_ACTION, action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }.isSuccess
+
+        /** Una pantalla de ajustes del sistema. */
+        fun openSystem(context: Context, action: String): Boolean =
+            runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 }

@@ -176,6 +176,12 @@ fun HomeScreen(
             }
         }
 
+        // Conexiones (ronda 38): panel único de los tres homes. Sin conexión lista todas las formas; conectado, dice de qué manera.
+        com.opentv.app.ui.connections.ConnectionPanel(
+            onOpenRoute = onNavigate,
+            onOpenReceiver = { com.opentv.app.OpenTvRoutes.openReceiver(context) },
+        )
+
         HomeRow(title = "Aplicaciones") {
             itemsIndexed(favorites, key = { _, app -> app.packageName }) { _, app ->
                 val key = "app:${app.packageName}"

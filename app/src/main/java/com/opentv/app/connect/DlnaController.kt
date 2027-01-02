@@ -25,7 +25,7 @@ class DlnaController(
 
         return coroutineScope {
             hits.map { hit -> async { describe(hit) } }.awaitAll()
-        }.filterNotNull().distinctBy { it.udn }
+        }.filterNotNull().distinctBy { it.udn }.filterNot { com.opentv.app.receiver.ReceiverIds.isOwn(it.udn) }
     }
 
     /** Envía el enlace y ordena reproducir. Si el primer paso falla, no se intenta el segundo. */

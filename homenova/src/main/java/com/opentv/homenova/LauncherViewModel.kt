@@ -1,7 +1,9 @@
 package com.opentv.homenova
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,7 @@ import com.opentv.homenova.core.AppEntry
 import com.opentv.homenova.core.InputEntry
 import com.opentv.homenova.core.LauncherNotification
 import com.opentv.homenova.core.MediaEntry
+import com.opentv.homenova.core.NotificationKind
 import com.opentv.homenova.data.ContentSources
 import com.opentv.homenova.data.LauncherSettings
 import com.opentv.homenova.data.WatchHistory
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -64,13 +68,67 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Contenido REAL (ronda 36). Son estados de Compose: al cambiar, las pantallas que los leen se redibujan.
     var catalogue by mutableStateOf<List<MediaEntry>>(emptyList()); private set
     var featured by mutableStateOf<List<MediaEntry>>(emptyList()); private set
-    var continueWatching by mutableStateOf<List<MediaEntry>>(emptyList()); private set
+    private var historyItems by mutableStateOf<List<MediaEntry>>(emptyList())
+    private var externalItems by mutableStateOf<List<MediaEntry>>(emptyList())
+
+    /** Historial propio + lo que se está viendo en otras apps (llega del Home 3 por el puente; id `ext:<paquete>`). */
+    val continueWatching: List<MediaEntry> get() = externalItems + historyItems
     var trending by mutableStateOf<List<MediaEntry>>(emptyList()); private set
     var recommendations by mutableStateOf<List<MediaEntry>>(emptyList()); private set
     var liveChannels by mutableStateOf<List<MediaEntry>>(emptyList()); private set
     var liveLoading by mutableStateOf(false); private set
 
+    private val bridgePrefs: SharedPreferences =
+        application.getSharedPreferences("opentv_bridge", Context.MODE_PRIVATE)
+    private val bridgeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "notifs" || key == "nowplaying") readBridge()
+    }
+
+    /** Lee lo que el Home 3 (escucha de notificaciones) dejó en el puente. Sin acceso a notificaciones quedan listas vacías. */
+    private fun readBridge() {
+        try {
+            val n = JSONArray(bridgePrefs.getString("notifs", "[]") ?: "[]")
+            notifications.value = (0 until n.length()).map { i ->
+                val o = n.getJSONObject(i)
+                val app = o.optString("app")
+                LauncherNotification(
+                    id = o.optString("key").hashCode().toLong(),
+                    title = if (app.isNotBlank()) app + ": " + o.optString("title") else o.optString("title"),
+                    body = o.optString("text"),
+                    timestamp = o.optLong("at"),
+                    kind = NotificationKind.SYSTEM,
+                )
+            }
+            val m = JSONArray(bridgePrefs.getString("nowplaying", "[]") ?: "[]")
+            externalItems = (0 until m.length()).map { i ->
+                val o = m.getJSONObject(i)
+                val pkg = o.optString("pkg")
+                MediaEntry(
+                    id = "ext:$pkg",
+                    title = o.optString("title").ifBlank { o.optString("app") },
+                    subtitle = o.optString("app"),
+                    description = o.optString("subtitle"),
+                    year = 0,
+                    rating = "",
+                    durationMinutes = 0,
+                    genres = emptyList(),
+                    paletteSeed = pkg.hashCode(),
+                    badge = "Otra app",
+                )
+            }
+            nowPlayingTitle.value = externalItems.firstOrNull()?.title
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onCleared() {
+        bridgePrefs.unregisterOnSharedPreferenceChangeListener(bridgeListener)
+        super.onCleared()
+    }
+
     init {
+        bridgePrefs.registerOnSharedPreferenceChangeListener(bridgeListener)
+        readBridge()
         refreshApps()
         refreshInputs()
         viewModelScope.launch {
@@ -94,13 +152,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             featured = c.featured
             trending = c.trending
             recommendations = c.upcoming
-            continueWatching = history.items()
+            historyItems = history.items()
         }
     }
 
     fun saveProgress(media: MediaEntry, positionMs: Long, durationMs: Long) {
         history.save(media, positionMs, durationMs)
-        continueWatching = history.items()
+        historyItems = history.items()
     }
 
     fun resumePosition(id: String): Long = history.positionOf(id)

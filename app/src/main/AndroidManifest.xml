@@ -29,6 +29,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Receptor DLNA: escuchar las búsquedas multicast (SSDP) de otras apps para aparecer como pantalla. Permiso normal, sin diálogo. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
@@ -96,7 +98,7 @@
 
         <!--
             PRUEBA de Home v3 (aislada). Aparece como un ícono aparte, SIN categoría HOME: no compite con .HomeAlias ni cambia el launcher.
-            Sin servicios de notificaciones ni protector de pantalla registrados. Para quitarla: docs/HOME-V3-QUITAR.txt.
+            Ronda 38: también se registran el lector de notificaciones y el protector de pantalla (inertes hasta que el usuario los habilita en Ajustes). Para quitarla: docs/HOME-V3-QUITAR.txt.
         -->
         <activity
             android:name="com.opentv.home.OpenTvHomeActivity"
@@ -105,6 +107,27 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|uiMode"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask" />
+
+        <service
+            android:name="com.opentv.home.OpenTvNotificationService"
+            android:exported="true"
+            android:label="OpenTV notificaciones"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="com.opentv.home.OpenTvDreamService"
+            android:exported="true"
+            android:label="OpenTV protector de pantalla"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
 
         <!-- Shizuku entrega su conexión a la app a través de este proveedor. -->
         <provider
@@ -125,6 +148,18 @@
             android:name=".iptv.IptvService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|mediaProjection" />
+
+        <!-- Receptor DLNA (ronda 38): «Transmitir a OpenTV» desde otras apps. Independiente del IPTV. -->
+        <service
+            android:name=".receiver.ReceiverService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <activity
+            android:name=".receiver.ReceiverActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|uiMode"
+            android:label="OpenTV · receptor" />
 
         <!-- Medición de captura/codificación (módulo 5B): servicio propio, independiente de ProjectionService. -->
         <service

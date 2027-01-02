@@ -18,6 +18,7 @@ class RouteRequestTest {
         val known = setOf(
             Routes.HOME, Routes.MEDIA, Routes.CONNECTIONS, Routes.CONNECT, Routes.APPS, Routes.SETTINGS, Routes.IPTV, Routes.DLNA_MIRROR,
             Routes.BROWSER, Routes.LINK_SEND, Routes.LINK_RECEIVE, Routes.PLAYER, Routes.MIRROR, Routes.REMOTE, Routes.TOOLS, Routes.DEVICE,
+            Routes.WFD_DIAGNOSTIC,
         )
         assertEquals(known, RouteRequest.ALLOWED)
         assertTrue(RouteRequest.EXTRA.isNotEmpty())

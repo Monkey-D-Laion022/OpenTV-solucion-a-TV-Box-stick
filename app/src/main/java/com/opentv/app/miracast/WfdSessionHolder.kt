@@ -16,6 +16,9 @@ object WfdSessionHolder {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile private var session: WfdDiagnosticSession? = null
 
+    /** La sesión si ya existe (no la crea): sirve para saber, sin efectos, si hay una conexión Miracast en curso. */
+    fun peek(): WfdDiagnosticSession? = session
+
     fun get(app: Application): WfdDiagnosticSession =
         session ?: synchronized(this) { session ?: WfdDiagnosticSession(app, scope).also { session = it } }
 }

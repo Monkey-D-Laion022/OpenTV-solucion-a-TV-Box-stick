@@ -28,6 +28,7 @@ class OpenTvNotificationService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         NotificationHub.service = this
+        NotificationHub.appContext = applicationContext
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         sessions = manager
         runCatching { manager?.addOnActiveSessionsChangedListener(sessionListener, listenerComponent) }

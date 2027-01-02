@@ -219,6 +219,15 @@ private fun HomeTabContent(state: HomeState) {
             )
         }
         item { FeaturedBanner(state) }
+        item {
+            // Conexiones (ronda 38): mismo panel que el resto de los homes.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            com.opentv.app.ui.connections.ConnectionPanel(
+                onOpenRoute = { com.opentv.app.OpenTvRoutes.open(ctx, it) },
+                onOpenReceiver = { com.opentv.app.OpenTvRoutes.openReceiver(ctx) },
+                horizontalPadding = 48.dp,
+            )
+        }
         val nowPlaying = NotificationHub.nowPlaying
         if (nowPlaying.isNotEmpty()) item { NowPlayingRow(nowPlaying, state) }
         val favorites = state.favorites
@@ -232,6 +241,7 @@ private fun HomeTabContent(state: HomeState) {
         item { SectionRow("Todas las apps", state.visibleApps, state) }
         if (!state.notifAccess) item { NotificationAccessHint(state) }
         item { ShortcutsRow(state) }
+        item { Home2FunctionsRow() }
         if (favorites.isEmpty()) {
             item {
                 Text(
@@ -345,6 +355,56 @@ private fun ShortcutsRow(state: HomeState) {
                         fontSize = 16.sp,
                         modifier = Modifier.padding(20.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Funciones que vienen del Home 2 (Nova TV): se abren allí con una ruta; el Home 3 queda intacto. */
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun Home2FunctionsRow() {
+    val ctx = LocalContext.current
+    if (!com.opentv.app.HomeChoice.isAvailable(ctx, com.opentv.app.HomeChoice.HOME2)) return
+    val entries = listOf(
+        "Descubrir" to "discover",
+        "En vivo" to "live",
+        "Buscar" to "search",
+        "Asistente de voz" to "voice",
+        "Personalización" to "settings",
+    )
+    Column {
+        Text(
+            text = "Funciones de Home 2",
+            fontSize = 20.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 48.dp, bottom = 8.dp),
+        )
+        LazyRow(
+            modifier = Modifier.focusRestorer(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
+        ) {
+            items(entries, key = { it.second }) { (title, route) ->
+                Card(
+                    onClick = {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent().setClassName(ctx.packageName, "com.opentv.homenova.MainActivity")
+                                    .putExtra("nova_route", route)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (_: Exception) {
+                        }
+                    },
+                    scale = CardDefaults.scale(focusedScale = 1.08f),
+                    border = CardDefaults.border(
+                        focusedBorder = Border(border = BorderStroke(3.dp, Accent), shape = RoundedCornerShape(12.dp)),
+                    ),
+                    modifier = Modifier.width(180.dp),
+                ) {
+                    Text(text = title, fontSize = 16.sp, modifier = Modifier.padding(20.dp))
                 }
             }
         }

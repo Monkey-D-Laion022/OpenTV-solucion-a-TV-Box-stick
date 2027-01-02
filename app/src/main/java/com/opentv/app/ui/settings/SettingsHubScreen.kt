@@ -193,6 +193,27 @@ private fun SystemPane(onNavigate: (String) -> Unit, onGoDiagnostics: () -> Unit
         "Elegir entre Legacy, Home 2 y Home 3",
         onClick = { runCatching { ctx.startActivity(HomeChoice.chooserIntent(ctx)) } },
     )
+    val rprefs = remember { com.opentv.app.receiver.ReceiverPrefs(ctx) }
+    var rEnabled by remember { mutableStateOf(rprefs.enabled) }
+    var rAlways by remember { mutableStateOf(rprefs.alwaysOn) }
+    TvListItem(
+        "Aparecer como pantalla para otras apps: " + if (rEnabled) "activado" else "desactivado",
+        "Otras apps (VLC, BubbleUPnP, Plex…) te muestran «" + rprefs.name + "» al transmitir. Vale mientras OpenTV está abierta.",
+        onClick = {
+            rEnabled = !rEnabled; rprefs.enabled = rEnabled
+            if (rEnabled) com.opentv.app.receiver.ReceiverService.start(ctx) else com.opentv.app.receiver.ReceiverService.stop(ctx)
+        },
+    )
+    TvListItem(
+        "Mantener visible con OpenTV cerrada: " + if (rAlways) "activado" else "desactivado",
+        "Deja un servicio con notificación para que otras apps te encuentren siempre. Gasta algo más de batería.",
+        onClick = { rAlways = !rAlways; rprefs.alwaysOn = rAlways },
+    )
+    TvListItem(
+        "Receptor: abrir pantalla y elegir salida",
+        "Motor de salida (celular, pantalla externa, re-emitir a TV vieja), calidad y sincronía de audio",
+        onClick = { com.opentv.app.OpenTvRoutes.openReceiver(ctx) },
+    )
     TvListItem("Herramientas", "Funciones avanzadas: reproducir un enlace directo", onClick = { onNavigate(Routes.TOOLS) })
     TvListItem("Diagnósticos", "Medición de captura, Wi-Fi Direct, Wi-Fi Display, Shizuku y dispositivo", onClick = onGoDiagnostics)
 }

@@ -89,6 +89,10 @@ fun HomeScreen(
             )
         }
 
+        item(key = "connections") {
+            com.opentv.homenova.ui.components.ConnectionsPanel(Modifier.padding(horizontal = 40.dp))
+        }
+
         if (continueWatching.isNotEmpty()) {
             item(key = "continue") {
                 ContentRow(

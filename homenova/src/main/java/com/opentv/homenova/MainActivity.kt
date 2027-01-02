@@ -23,6 +23,9 @@ class MainActivity : ComponentActivity() {
     /** Sube cuando se pulsa el botón de Asistente/Voz del control remoto. */
     private val voiceRequests = MutableStateFlow(0)
 
+    /** Pantalla pedida por otro home u otra parte de OpenTV (extra [EXTRA_NOVA_ROUTE]); NovaTvApp la atiende y la pone en null. */
+    private val routeRequests = MutableStateFlow<String?>(null)
+
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             AppContainer.get(application).notifyPackagesChanged()
@@ -42,9 +45,16 @@ class MainActivity : ComponentActivity() {
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        routeRequests.value = intent?.getStringExtra(EXTRA_NOVA_ROUTE)
         setContent {
-            NovaTvApp(voiceRequests = voiceRequests)
+            NovaTvApp(voiceRequests = voiceRequests, routeRequests = routeRequests)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_NOVA_ROUTE)?.let { routeRequests.value = it }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -70,5 +80,10 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
+
+    companion object {
+        /** Valores: discover, live, search, voice, settings, apps, notifications. */
+        const val EXTRA_NOVA_ROUTE = "nova_route"
     }
 }

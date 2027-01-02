@@ -83,11 +83,18 @@ import com.opentv.homenova.voice.VoiceMedia
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
-fun NovaTvApp(voiceRequests: Flow<Int> = emptyFlow(), viewModel: LauncherViewModel = viewModel()) {
+fun NovaTvApp(
+    voiceRequests: Flow<Int> = emptyFlow(),
+    routeRequests: MutableStateFlow<String?> = MutableStateFlow(null),
+    viewModel: LauncherViewModel = viewModel(),
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val prefs = settings
     val accent = accentStyleFor(prefs?.accent ?: AccentStyle.AURORA.key)
@@ -97,7 +104,7 @@ fun NovaTvApp(voiceRequests: Flow<Int> = emptyFlow(), viewModel: LauncherViewMod
             if (prefs == null) {
                 LoadingScreen()
             } else {
-                LauncherContent(viewModel = viewModel, prefs = prefs, voiceRequests = voiceRequests)
+                LauncherContent(viewModel = viewModel, prefs = prefs, voiceRequests = voiceRequests, routeRequests = routeRequests)
             }
         }
     }
@@ -124,7 +131,12 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSettings, voiceRequests: Flow<Int>) {
+private fun LauncherContent(
+    viewModel: LauncherViewModel,
+    prefs: LauncherSettings,
+    voiceRequests: Flow<Int>,
+    routeRequests: MutableStateFlow<String?>,
+) {
     val context = LocalContext.current
     val palette = LocalNovaPalette.current
     val navController = rememberNavController()
@@ -135,7 +147,8 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
     var detailMediaId by remember { mutableStateOf<String?>(null) }
     // Lo que tiene video se reproduce; lo que es solo información del catálogo (TMDB) abre el detalle.
     val playOrDetails: (com.opentv.homenova.core.MediaEntry) -> Unit = { entry ->
-        if (entry.videoUrl != null) navController.navigate(Routes.player(entry.id)) else detailMediaId = entry.id
+        if (entry.id.startsWith("ext:")) viewModel.launchApp(entry.id.removePrefix("ext:"))
+        else if (entry.videoUrl != null) navController.navigate(Routes.player(entry.id)) else detailMediaId = entry.id
     }
 
     val apps by viewModel.apps.collectAsStateWithLifecycle()
@@ -208,6 +221,23 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
         voiceRequests.collect { count -> if (count > 0) openVoice() }
     }
 
+    // Pantalla pedida desde otro home (p. ej. «Descubrir» desde el Home 3): se abre y se limpia el pedido.
+    LaunchedEffect(routeRequests) {
+        routeRequests.collect { r ->
+            if (r == null) return@collect
+            when (r) {
+                "discover" -> navigateTop(Routes.DISCOVER)
+                "live" -> navigateTop(Routes.LIVE)
+                "search" -> navigateTop("search")
+                "apps" -> navigateTop(Routes.APPS)
+                "settings" -> navigateTop(Routes.SETTINGS)
+                "notifications" -> navigateTop(Routes.NOTIFICATIONS)
+                "voice" -> openVoice()
+            }
+            routeRequests.value = null
+        }
+    }
+
     val openTvShortcuts = remember(context) {
         listOf(
             ShortcutItem(OpenTvLink.Iptv.title, OpenTvLink.Iptv.subtitle, Icons.Rounded.Tv) { OpenTvLink.Iptv.launch(context) },
@@ -217,6 +247,11 @@ private fun LauncherContent(viewModel: LauncherViewModel, prefs: LauncherSetting
             ShortcutItem(OpenTvLink.Apps.title, OpenTvLink.Apps.subtitle, Icons.Rounded.Apps) { OpenTvLink.Apps.launch(context) },
             ShortcutItem(OpenTvLink.Remote.title, OpenTvLink.Remote.subtitle, Icons.Rounded.SettingsInputComponent) { OpenTvLink.Remote.launch(context) },
             ShortcutItem(OpenTvLink.Settings.title, OpenTvLink.Settings.subtitle, Icons.Rounded.Settings) { OpenTvLink.Settings.launch(context) },
+            ShortcutItem("Receptor de otras apps", "Transmitir a OpenTV desde VLC, Plex…", Icons.Rounded.Cast) { OpenTvLink.openReceiver(context) },
+            // Funciones que nacieron en el Home 3, disponibles también acá (ronda 38).
+            ShortcutItem("Perfiles", "Favoritos y apps por perfil", Icons.Rounded.Person) { OpenTvLink.openHome3Action(context, "profiles") },
+            ShortcutItem("Leer notificaciones", "Activa «Seguir viendo» de otras apps", Icons.Rounded.Notifications) { OpenTvLink.openSystem(context, android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+            ShortcutItem("Protector de pantalla", "Elegir OpenTV como salvapantallas", Icons.Rounded.Schedule) { OpenTvLink.openSystem(context, android.provider.Settings.ACTION_DREAM_SETTINGS) },
         )
     }
     val systemShortcuts = remember(context) {
