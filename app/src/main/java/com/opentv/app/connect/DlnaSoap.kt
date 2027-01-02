@@ -6,6 +6,7 @@ object DlnaSoap {
     const val ACTION_SET_URI = "SetAVTransportURI"
     const val ACTION_PLAY = "Play"
     const val ACTION_STOP = "Stop"
+    const val ACTION_PAUSE = "Pause"
 
     fun soapAction(serviceType: String, action: String): String = "\"$serviceType#$action\""
 
@@ -19,6 +20,9 @@ object DlnaSoap {
 
     fun play(serviceType: String): String =
         envelope(serviceType, ACTION_PLAY, "<InstanceID>0</InstanceID><Speed>1</Speed>")
+
+    fun pause(serviceType: String): String =
+        envelope(serviceType, ACTION_PAUSE, "<InstanceID>0</InstanceID>")
 
     fun stop(serviceType: String): String =
         envelope(serviceType, ACTION_STOP, "<InstanceID>0</InstanceID>")

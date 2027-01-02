@@ -26,6 +26,11 @@ class MainActivity : ComponentActivity() {
     /** Pantalla pedida por otro home u otra parte de OpenTV (extra [EXTRA_NOVA_ROUTE]); NovaTvApp la atiende y la pone en null. */
     private val routeRequests = MutableStateFlow<String?>(null)
 
+    /** Si otro home abrió esta pantalla (Descubrir, En vivo…), Atrás vuelve a ese home en lugar de quedarse acá. */
+    private val backToOrigin = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { finish() }
+    }
+
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             AppContainer.get(application).notifyPackagesChanged()
@@ -46,6 +51,8 @@ class MainActivity : ComponentActivity() {
         }
         ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         routeRequests.value = intent?.getStringExtra(EXTRA_NOVA_ROUTE)
+        backToOrigin.isEnabled = intent?.getBooleanExtra("nova_from_other", false) == true
+        onBackPressedDispatcher.addCallback(this, backToOrigin)
         setContent {
             NovaTvApp(voiceRequests = voiceRequests, routeRequests = routeRequests)
         }
@@ -55,6 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_NOVA_ROUTE)?.let { routeRequests.value = it }
+        backToOrigin.isEnabled = intent.getBooleanExtra("nova_from_other", false)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

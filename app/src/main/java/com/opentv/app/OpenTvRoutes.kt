@@ -9,7 +9,7 @@ import com.opentv.app.receiver.ReceiverActivity
 object OpenTvRoutes {
     fun open(context: Context, route: String): Boolean {
         val r = RouteRequest.accept(route) ?: return false
-        val intent = Intent(Intent.ACTION_MAIN).setClass(context, MainActivity::class.java)
+        val intent = Intent(Intent.ACTION_MAIN).setClass(context, FunctionHostActivity::class.java)
             .putExtra(RouteRequest.EXTRA, r)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return runCatching { context.startActivity(intent) }.isSuccess

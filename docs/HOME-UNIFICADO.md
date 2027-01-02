@@ -31,3 +31,9 @@ Siguen los DOS homes en el build (v3 «prueba» y Home 2). La unificación es un
 - Se registraron en el manifest `OpenTvNotificationService` y `OpenTvDreamService` (antes inertes). Requieren que el usuario habilite el acceso en Ajustes de Android.
 - Panel de conexiones en los tres homes: sin conexión lista las formas de conectar; con conexión muestra "Conectado por…".
 - El selector inicial muestra ilustraciones esquemáticas (no capturas reales) de cada home.
+
+## Ronda 39: una sola app, homes como portada
+- `FunctionHostActivity`: abre directo cualquier pantalla de función (IPTV, DLNA, Miracast, receptor…) SIN pasar por el Inicio Legacy; Atrás vuelve al home de origen. Home 2 y Home 3 usan esto.
+- Panel «Funciones de OpenTV» (Legacy y Home 3) con las mismas funciones: Descubrir, En vivo, Buscar, Asistente de voz, Personalización, Perfiles, Notificaciones, Ajustes restringidos, Protector, Receptor y Cambiar de Home. Descubrir/En vivo/Buscar/Voz/Personalización están implementadas dentro del módulo Home 2 y se abren desde ahí (con Atrás al home de origen); todavía conservan el aspecto de Home 2.
+- Cada conexión tiene su propio mosaico con ícono en los tres homes; se quitaron las tarjetas agrupadas del Home 2.
+- Lector de notificaciones: viene desactivado y se habilita al pedirlo; en Android 13+ instalada fuera de Play hay que usar «Permitir ajustes restringidos».

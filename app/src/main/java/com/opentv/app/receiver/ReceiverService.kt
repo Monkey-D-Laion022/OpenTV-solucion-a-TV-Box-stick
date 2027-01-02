@@ -74,13 +74,13 @@ class ReceiverService : Service() {
         var server: ReceiverHttpServer? = null
         val core = ReceiverCore(pl) { service -> server?.notifyChanged(service) }
         pl.core = core
-        val srv = ReceiverHttpServer(core, udn = { udn }, friendlyName = { prefs.name })
+        val srv = ReceiverHttpServer(core, udn = { udn }, friendlyName = { prefs.name }, log = { ReceiverLog.add(it) })
         server = srv
         try {
             val port = srv.start(ip)
             http = srv
             val location = "http://${ip.hostAddress}:$port/desc.xml"
-            val adv = SsdpAdvertiser(udn, { location })
+            val adv = SsdpAdvertiser(udn, { location }, { ReceiverLog.add(it) })
             adv.start(ip)
             ssdp = adv
             ReceiverRuntime.player = pl

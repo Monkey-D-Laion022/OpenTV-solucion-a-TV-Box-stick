@@ -27,7 +27,7 @@ enum class OpenTvLink(val title: String, val subtitle: String, val route: String
     }
 
     companion object {
-        const val MAIN_ACTIVITY = "com.opentv.app.MainActivity"
+        const val MAIN_ACTIVITY = "com.opentv.app.FunctionHostActivity"
         const val EXTRA_ROUTE = "opentv_route"
         const val RECEIVER_ACTIVITY = "com.opentv.app.receiver.ReceiverActivity"
         const val HOME3_ACTIVITY = "com.opentv.home.OpenTvHomeActivity"
@@ -44,6 +44,16 @@ enum class OpenTvLink(val title: String, val subtitle: String, val route: String
                 Intent(Intent.ACTION_MAIN).setClassName(context.packageName, HOME3_ACTIVITY)
                     .putExtra(EXTRA_HOME3_ACTION, action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
+        }.isSuccess
+
+        /** Habilita el lector de notificaciones (viene desactivado) y abre su pantalla de acceso. */
+        fun openNotificationAccess(context: Context): Boolean = runCatching {
+            val cn = android.content.ComponentName(context.packageName, "com.opentv.home.OpenTvNotificationService")
+            context.packageManager.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                android.widget.Toast.makeText(context, "Si el interruptor sale bloqueado: Info de la app > ⋮ > «Permitir ajustes restringidos».", android.widget.Toast.LENGTH_LONG).show()
+            }
+            context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess
 
         /** Una pantalla de ajustes del sistema. */

@@ -10,6 +10,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.ScreenShare
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,12 +87,18 @@ fun ConnectionPanel(
             snap.available.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { c ->
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Item)
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 72.dp).clip(RoundedCornerShape(10.dp)).background(Item)
                                 .clickable { if (c.route == null) onOpenReceiver() else onOpenRoute(c.route) }.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            BasicText(c.title, style = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
-                            BasicText(c.subtitle, style = TextStyle(color = Muted, fontSize = 11.sp))
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Card), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Icon(connIcon(c.id), contentDescription = null, tint = Accent, modifier = Modifier.size(24.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                BasicText(c.title, style = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+                                BasicText(c.subtitle, style = TextStyle(color = Muted, fontSize = 11.sp))
+                            }
                         }
                     }
                     if (pair.size == 1) Box(Modifier.weight(1f))
@@ -93,3 +115,15 @@ private fun Pill(text: String, onClick: () -> Unit) {
     }
 }
 
+
+/** Un ícono por conexión (mismo criterio en los tres homes). */
+fun connIcon(id: String): ImageVector = when (id) {
+    "iptv" -> Icons.Rounded.Tv
+    "web" -> Icons.Rounded.Language
+    "dlna" -> Icons.Rounded.Cast
+    "miracast" -> Icons.Rounded.ScreenShare
+    "mirror" -> Icons.Rounded.Smartphone
+    "link" -> Icons.Rounded.SportsEsports
+    "cast" -> Icons.Rounded.PlayCircle
+    else -> Icons.Rounded.CastConnected
+}

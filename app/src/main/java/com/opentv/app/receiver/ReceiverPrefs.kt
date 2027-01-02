@@ -18,7 +18,7 @@ class ReceiverPrefs(context: Context) {
 
     /** Seguir visible también con OpenTV cerrada (servicio en primer plano con notificación). */
     var alwaysOn: Boolean
-        get() = sp.getBoolean("always_on", false)
+        get() = sp.getBoolean("always_on", true)
         set(v) { sp.edit().putBoolean("always_on", v).apply() }
 
     var name: String
@@ -37,6 +37,11 @@ class ReceiverPrefs(context: Context) {
     var audioLeadMs: Int
         get() = sp.getInt("audio_lead_ms", 300)
         set(v) { sp.edit().putInt("audio_lead_ms", v.coerceIn(0, 1500)).apply() }
+
+    /** TV de destino recordada (para no tener que elegirla cada vez). */
+    var tvUdn: String
+        get() = sp.getString("tv_udn", "") ?: ""
+        set(v) { sp.edit().putString("tv_udn", v).apply() }
 
     val udn: String
         get() {

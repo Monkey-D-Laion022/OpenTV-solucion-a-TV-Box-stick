@@ -106,7 +106,8 @@ class ReceiverTest {
     }
 
     @Test fun enginePolicy() {
-        assertEquals(ReceiverEngine.REENCODE, EnginePolicy.decide(ReceiverEngine.AUTO, false, true, true))
+        assertEquals(ReceiverEngine.DIRECT, EnginePolicy.decide(ReceiverEngine.AUTO, false, true, true))
+        assertEquals(ReceiverEngine.REENCODE, EnginePolicy.decide(ReceiverEngine.REENCODE, false, false, true))
         assertEquals(ReceiverEngine.PHONE_SCREEN, EnginePolicy.decide(ReceiverEngine.AUTO, true, true, true))
         assertEquals(ReceiverEngine.EXTERNAL_DISPLAY, EnginePolicy.decide(ReceiverEngine.AUTO, false, true, false))
         assertEquals(ReceiverEngine.PHONE_SCREEN, EnginePolicy.decide(ReceiverEngine.REENCODE, false, false, false))

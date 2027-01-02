@@ -32,6 +32,7 @@ enum class SystemShortcut(
     ;
 
     fun launch(context: Context): Boolean {
+        if (this == NotificationAccess) { com.opentv.app.ui.connections.NotificationAccess.open(context); return true }
         val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { context.startActivity(intent) }.isSuccess
     }

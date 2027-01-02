@@ -5,6 +5,7 @@ enum class ReceiverEngine(val id: String, val label: String, val help: String) {
     AUTO("auto", "Automático", "OpenTV elige el mejor motor según lo que haya conectado."),
     PHONE_SCREEN("screen", "Pantalla del celular", "Se ve en el celular; si hay una transmisión activa (IPTV, Miracast, Link, web) la lleva a la TV."),
     EXTERNAL_DISPLAY("external", "Pantalla externa", "Se dibuja a resolución nativa en la pantalla HDMI/inalámbrica que Android detecta."),
+    DIRECT("direct", "Directo a la TV (rápido)", "Le pasa el enlace del video a la TV por DLNA, igual que «Proyección DLNA»: arranca al toque, sin convertir. La TV tiene que saber reproducir ese formato."),
     REENCODE("reencode", "Re-emitir a la TV (convierte)", "El celular decodifica y la TV recibe H.264 720p/1080p + AAC por DLNA: sirve para TV viejas."),
     ;
 
@@ -16,11 +17,11 @@ object EnginePolicy {
     fun decide(pref: ReceiverEngine, screenTransmissionActive: Boolean, hasExternalDisplay: Boolean, hasDlnaTv: Boolean): ReceiverEngine = when (pref) {
         ReceiverEngine.AUTO -> when {
             screenTransmissionActive -> ReceiverEngine.PHONE_SCREEN
-            hasDlnaTv -> ReceiverEngine.REENCODE
+            hasDlnaTv -> ReceiverEngine.DIRECT
             hasExternalDisplay -> ReceiverEngine.EXTERNAL_DISPLAY
             else -> ReceiverEngine.PHONE_SCREEN
         }
-        ReceiverEngine.REENCODE -> if (hasDlnaTv) pref else ReceiverEngine.PHONE_SCREEN
+        ReceiverEngine.REENCODE, ReceiverEngine.DIRECT -> if (hasDlnaTv) pref else ReceiverEngine.PHONE_SCREEN
         ReceiverEngine.EXTERNAL_DISPLAY -> if (hasExternalDisplay) pref else ReceiverEngine.PHONE_SCREEN
         else -> pref
     }

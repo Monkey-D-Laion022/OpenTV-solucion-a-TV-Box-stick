@@ -240,17 +240,13 @@ private fun LauncherContent(
 
     val openTvShortcuts = remember(context) {
         listOf(
-            ShortcutItem(OpenTvLink.Iptv.title, OpenTvLink.Iptv.subtitle, Icons.Rounded.Tv) { OpenTvLink.Iptv.launch(context) },
-            ShortcutItem(OpenTvLink.Dlna.title, OpenTvLink.Dlna.subtitle, Icons.Rounded.Cast) { OpenTvLink.Dlna.launch(context) },
-            ShortcutItem(OpenTvLink.Connections.title, OpenTvLink.Connections.subtitle, Icons.Rounded.SettingsInputAntenna) { OpenTvLink.Connections.launch(context) },
             ShortcutItem(OpenTvLink.Media.title, OpenTvLink.Media.subtitle, Icons.Rounded.Movie) { OpenTvLink.Media.launch(context) },
             ShortcutItem(OpenTvLink.Apps.title, OpenTvLink.Apps.subtitle, Icons.Rounded.Apps) { OpenTvLink.Apps.launch(context) },
             ShortcutItem(OpenTvLink.Remote.title, OpenTvLink.Remote.subtitle, Icons.Rounded.SettingsInputComponent) { OpenTvLink.Remote.launch(context) },
             ShortcutItem(OpenTvLink.Settings.title, OpenTvLink.Settings.subtitle, Icons.Rounded.Settings) { OpenTvLink.Settings.launch(context) },
-            ShortcutItem("Receptor de otras apps", "Transmitir a OpenTV desde VLC, Plex…", Icons.Rounded.Cast) { OpenTvLink.openReceiver(context) },
             // Funciones que nacieron en el Home 3, disponibles también acá (ronda 38).
             ShortcutItem("Perfiles", "Favoritos y apps por perfil", Icons.Rounded.Person) { OpenTvLink.openHome3Action(context, "profiles") },
-            ShortcutItem("Leer notificaciones", "Activa «Seguir viendo» de otras apps", Icons.Rounded.Notifications) { OpenTvLink.openSystem(context, android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+            ShortcutItem("Leer notificaciones", "Activa «Seguir viendo» de otras apps", Icons.Rounded.Notifications) { OpenTvLink.openNotificationAccess(context) },
             ShortcutItem("Protector de pantalla", "Elegir OpenTV como salvapantallas", Icons.Rounded.Schedule) { OpenTvLink.openSystem(context, android.provider.Settings.ACTION_DREAM_SETTINGS) },
         )
     }

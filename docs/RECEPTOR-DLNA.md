@@ -1,4 +1,4 @@
-# Receptor DLNA de OpenTV (ronda 38, app 6.13.0)
+# Receptor DLNA de OpenTV (ronda 39, app 6.13.1)
 
 OpenTV se anuncia en la red como **pantalla DLNA (UPnP MediaRenderer)**. Cuando otra app del celular (VLC, BubbleUPnP, Plex, Jellyfin, "Transmitir" de algunas apps) busca pantallas, aparece "OpenTV (modelo)". OpenTV recibe la URL del video, lo reproduce y, si querés, lo **re-emite a una tele vieja** que no lo soportaría.
 
@@ -13,11 +13,19 @@ No es Chromecast, AirPlay ni Miracast receptor. Las apps que solo usan esos prot
 - `ReceiverService`: servicio en primer plano (notificación "Apagar receptor"). Arranca solo al abrir OpenTV; con "Mantener visible con OpenTV cerrada" sigue activo.
 - `ReceiverActivity`: pantalla del receptor (controles, motor de salida, TV destino, calidad, sincronía de audio).
 
+## Ronda 39: cambios
+- **Visible siempre** por defecto: el receptor ya no se apaga 5 s después de salir de OpenTV (antes las otras apps no lo veían al abrir su menú de transmitir). Se puede desactivar en Ajustes.
+- **TV automática**: al recibir un video busca la TV DLNA (la recordada, o la primera que aparezca) sin que la elijas a mano.
+- **Motor «Directo a la TV»**: pasa el enlace a la TV como la Proyección DLNA (arranca al toque). Si la TV lo rechaza, convierte sola; si lo acepta pero no lo reproduce, botón «convertir para la TV».
+- **Registro** en la pantalla del receptor (con «Copiar registro»): muestra quién pidió la descripción, qué órdenes llegaron y los errores.
+- No se puede aparecer como Chromecast, AirPlay ni Miracast (ver límites).
+
 ## Motores de salida
-1. **Automático**: transmisión activa → pantalla del celular; TV DLNA elegida → re-emitir; pantalla externa → externa; si no, celular.
-2. **Pantalla del celular**: se ve en el celular (y se puede transmitir con los motores de siempre).
-3. **Pantalla externa**: cable/pantalla secundaria (Presentation).
-4. **Re-emitir a TV vieja**: ExoPlayer decodifica → H.264 (720p/1080p) + AAC → TS por HTTP → `DlnaController.play` a la tele. Reutiliza la cadena ya probada de la proyección DLNA.
+1. **Automático**: transmisión activa → pantalla del celular; TV DLNA → directo a la TV (y convierte si falla); pantalla externa → externa; si no, celular.
+2. **Directo a la TV**: reenvía el enlace sin convertir.
+3. **Pantalla del celular**: se ve en el celular (y se puede transmitir con los motores de siempre).
+4. **Pantalla externa**: cable/pantalla secundaria (Presentation).
+5. **Re-emitir a TV vieja**: ExoPlayer decodifica → H.264 (720p/1080p) + AAC → TS por HTTP → `DlnaController.play` a la tele. Reutiliza la cadena ya probada de la proyección DLNA.
 
 ## Qué probar (nada de esto está verificado en hardware)
 1. Abrir OpenTV; en VLC/BubbleUPnP (otro celular o el mismo) buscar renderers: debe aparecer "OpenTV".

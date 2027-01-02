@@ -35,8 +35,14 @@ fun OpenTvNavHost(
     navController: NavHostController = rememberNavController(),
     homeRequests: Flow<Int> = emptyFlow(),
     routeRequests: Flow<RouteRequest> = emptyFlow(),
+    /** Si se da, la app arranca en esa pantalla (modo «funciones» de los homes: sin pasar por el Inicio Legacy). */
+    startRoute: String? = null,
+    /** Qué hacer al salir de la primera pantalla (en modo funciones: cerrar y volver al home de origen). */
+    onExit: (() -> Unit)? = null,
 ) {
-    val goBack: () -> Unit = { navController.popBackStack() }
+    val goBack: () -> Unit = {
+        if (onExit != null && navController.previousBackStackEntry == null) onExit() else navController.popBackStack()
+    }
 
     LaunchedEffect(navController, homeRequests) {
         homeRequests.collect { count ->
@@ -54,7 +60,8 @@ fun OpenTvNavHost(
     }
 
     // Cambiar de sección con la barra superior no apila pantallas: siempre se vuelve al inicio con Atrás.
-    val goSection: (TopSection) -> Unit = { section ->
+    val goSection: (TopSection) -> Unit = goSection@{ section ->
+        if (section == TopSection.HOME && onExit != null) { onExit(); return@goSection }
         navController.navigate(section.route) {
             popUpTo(Routes.HOME) { inclusive = false }
             launchSingleTop = true
@@ -62,7 +69,7 @@ fun OpenTvNavHost(
     }
     val open: (String) -> Unit = { route -> navController.navigate(route) }
 
-    NavHost(navController = navController, startDestination = Routes.HOME) {
+    NavHost(navController = navController, startDestination = startRoute ?: Routes.HOME) {
         composable(Routes.HOME) {
             OpenTvShell(selected = TopSection.HOME, onSelect = goSection) { HomeScreen(onNavigate = open) }
         }

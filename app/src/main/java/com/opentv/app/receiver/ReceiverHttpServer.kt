@@ -144,8 +144,10 @@ class ReceiverHttpServer(
     private fun route(r: Req, sock: Socket, out: java.io.OutputStream) {
         val path = r.path
         when {
-            (r.method == "GET" || r.method == "HEAD") && path == "/desc.xml" ->
+            (r.method == "GET" || r.method == "HEAD") && path == "/desc.xml" -> {
+                log("Una app pidió la descripción del receptor (${r.method}) desde $lastClient")
                 send(out, 200, ReceiverXml.deviceDescription(udn(), friendlyName(), "OpenTV Receptor"), head = r.method == "HEAD")
+            }
             (r.method == "GET" || r.method == "HEAD") && path.startsWith("/scpd/") -> {
                 val svc = ReceiverXml.serviceByKey(path.removePrefix("/scpd/").removeSuffix(".xml"))
                 if (svc == null) send(out, 404, "") else send(out, 200, ReceiverXml.scpd(svc), head = r.method == "HEAD")
@@ -167,7 +169,8 @@ class ReceiverHttpServer(
         val header = r.headers["soapaction"]?.trim('"')?.substringAfterLast('#')
         val name = if (!header.isNullOrEmpty()) header else soap.action
         actionsHandled++; lastAction = "${svc.key}:$name"
-        log("SOAP $name")
+        val extra = if (name == "SetAVTransportURI") " → " + (soap.args["CurrentURI"] ?: "").take(120) else ""
+        log("SOAP $name (${svc.key}) desde $lastClient$extra")
         when (val res = core.handle(svc.key, name, soap.args)) {
             is ActionResult.Ok -> send(out, 200, ReceiverXml.soapResponse(svc.type, name, res.outs))
             is ActionResult.Fault -> send(out, 500, ReceiverXml.soapFault(res.code, res.description))

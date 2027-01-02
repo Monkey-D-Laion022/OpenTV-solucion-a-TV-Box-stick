@@ -181,6 +181,7 @@ fun HomeScreen(
             onOpenRoute = onNavigate,
             onOpenReceiver = { com.opentv.app.OpenTvRoutes.openReceiver(context) },
         )
+        com.opentv.app.ui.connections.FunctionsPanel()
 
         HomeRow(title = "Aplicaciones") {
             itemsIndexed(favorites, key = { _, app -> app.packageName }) { _, app ->

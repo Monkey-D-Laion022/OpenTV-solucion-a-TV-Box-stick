@@ -148,6 +148,24 @@ private fun ReceiverScreen(onClose: () -> Unit) {
         }
 
         (st.error ?: extError)?.let { Text(it, color = OpenTvColors.Warning) }
+        if (st.engine == ReceiverEngine.DIRECT && st.hasMedia) {
+            Button(onClick = { pref = ReceiverEngine.REENCODE; prefs.engine = ReceiverEngine.REENCODE; rp?.applyEngineChoice() }, modifier = Modifier.fillMaxWidth()) {
+                Text("La TV no lo reproduce: convertir para la TV")
+            }
+        }
+
+        val logLines by ReceiverLog.lines.collectAsState()
+        Text("Registro del receptor", color = OpenTvColors.Primary, fontSize = 16.sp)
+        Text(
+            "Apps que buscaron el receptor, órdenes recibidas y errores. Si una app no te muestra «OpenTV», mirá si acá aparece que pidió la descripción.",
+            color = OpenTvColors.Muted, fontSize = 11.sp,
+        )
+        Text(if (logLines.isEmpty()) "(sin actividad todavía)" else logLines.takeLast(12).joinToString("\n"), color = OpenTvColors.OnBackground, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+            OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(ReceiverLog.text())) }) { Text("Copiar registro") }
+            OutlinedButton(onClick = { ReceiverLog.clear() }) { Text("Borrar") }
+        }
 
         Text("Motor de salida a la TV", color = OpenTvColors.Primary, fontSize = 16.sp)
         ReceiverEngine.values().forEach { e ->
@@ -160,7 +178,7 @@ private fun ReceiverScreen(onClose: () -> Unit) {
         }
         Text(pref.help, color = OpenTvColors.Muted, fontSize = 12.sp)
 
-        if (pref == ReceiverEngine.REENCODE || pref == ReceiverEngine.AUTO) {
+        if (pref == ReceiverEngine.REENCODE || pref == ReceiverEngine.AUTO || pref == ReceiverEngine.DIRECT) {
             Text("TV de salida: ${target?.name ?: "ninguna elegida"}", color = OpenTvColors.OnBackground)
             OutlinedButton(
                 onClick = { scope.launch { searching = true; tvs = runCatching { container.dlna.discover() }.getOrDefault(emptyList()).filterNot { ReceiverIds.isOwn(it.udn) }; searching = false } },
@@ -168,7 +186,7 @@ private fun ReceiverScreen(onClose: () -> Unit) {
             ) { Text(if (searching) "Buscando…" else "Buscar TVs DLNA") }
             tvs.forEach { d ->
                 OutlinedButton(
-                    onClick = { scope.launch { container.output.select(TvTarget.DlnaTarget(d)); rp?.applyEngineChoice() } },
+                    onClick = { scope.launch { container.output.select(TvTarget.DlnaTarget(d)); prefs.tvUdn = d.udn; rp?.applyEngineChoice() } },
                     modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(),
                 ) { Text("${d.friendlyName} (${d.modelName})") }
             }

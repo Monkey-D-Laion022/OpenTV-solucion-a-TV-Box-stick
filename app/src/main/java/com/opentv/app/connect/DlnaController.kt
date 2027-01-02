@@ -39,6 +39,12 @@ class DlnaController(
         return send(device, DlnaSoap.ACTION_PLAY, DlnaSoap.play(type))
     }
 
+    suspend fun pause(device: UpnpDevice): DlnaResult =
+        send(device, DlnaSoap.ACTION_PAUSE, DlnaSoap.pause(device.avTransportServiceType))
+
+    suspend fun resume(device: UpnpDevice): DlnaResult =
+        send(device, DlnaSoap.ACTION_PLAY, DlnaSoap.play(device.avTransportServiceType))
+
     suspend fun stop(device: UpnpDevice): DlnaResult =
         send(device, DlnaSoap.ACTION_STOP, DlnaSoap.stop(device.avTransportServiceType))
 
